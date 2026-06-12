@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大模型训练实验室 — LLM Training Lab</title>
+<style>
+:root{
+  --bg:#0d1117; --bg2:#161b22; --bg3:#1f2630; --line:#2d3643;
+  --text:#e6edf3; --dim:#9aa4b2; --accent:#58a6ff;
+  --c0:#a5b4fc; --c1:#f97583; --c2:#ffab70; --c3:#ffd33d; --c4:#85e89d;
+  --c5:#56d4dd; --c6:#79b8ff; --c7:#b392f0; --c8:#f692ce;
+  --good:#3fb950; --bad:#f85149;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif;line-height:1.7;min-height:100vh}
+.mono{font-family:"SF Mono",SFMono-Regular,Consolas,Menlo,monospace}
+header{padding:20px 28px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:1.2rem;font-weight:700;cursor:pointer}
+header h1 span{color:var(--accent)}
+#crumb{color:var(--dim);font-size:.9rem}
+#progressPill{margin-left:auto;background:var(--bg3);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.85rem;color:var(--dim)}
+main{max-width:1040px;margin:0 auto;padding:28px 24px 80px}
+
+/* ---------- 首页 / 地图 ---------- */
+.hero{text-align:center;margin:6px 0 26px}
+.hero h2{font-size:1.65rem;margin-bottom:8px}
+.hero p{color:var(--dim);max-width:660px;margin:0 auto}
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:24px}
+@media(max-width:760px){.map{grid-template-columns:repeat(2,1fr)}}
+.node{position:relative;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:18px 16px 14px;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s;overflow:hidden}
+.node:hover{transform:translateY(-4px);border-color:var(--nc);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.node .num{position:absolute;top:10px;right:14px;font-size:1.9rem;font-weight:800;color:var(--nc);opacity:.18}
+.node .icon{font-size:1.5rem}
+.node h3{font-size:1rem;margin:6px 0 4px}
+.node p{font-size:.8rem;color:var(--dim)}
+.node .stat{margin-top:10px;font-size:.75rem;color:var(--nc)}
+.node::after{content:"";position:absolute;left:0;top:0;height:3px;width:100%;background:var(--nc);opacity:.7}
+.node.wide{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:14px 20px}
+.node.wide h3{margin:0 0 2px}
+.node.wide .stat{margin:2px 0 0}
+
+/* ---------- 课程页 ---------- */
+.lesson{display:none}
+.lesson.active{display:block;animation:fadein .25s}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+.lhead{display:flex;align-items:baseline;gap:14px;margin-bottom:6px;flex-wrap:wrap}
+.lhead .tag{font-size:.75rem;font-weight:700;color:#0d1117;background:var(--nc);border-radius:6px;padding:2px 9px;white-space:nowrap}
+.lhead h2{font-size:1.45rem}
+.lsub{color:var(--dim);margin-bottom:22px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:18px}
+.card h4{font-size:.85rem;letter-spacing:.06em;color:var(--dim);margin-bottom:10px}
+.card p{margin-bottom:10px}
+.card p:last-child{margin-bottom:0}
+.anim{background:#0a0e14;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;position:relative}
+.anim h4{font-size:.85rem;letter-spacing:.06em;color:var(--accent);margin-bottom:12px}
+button.btn{background:var(--bg3);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 16px;font-size:.88rem;cursor:pointer;transition:background .15s;font-family:inherit}
+button.btn:hover{background:#2a3340}
+button.btn.primary,button.btn.on{background:var(--accent);color:#0d1117;border-color:var(--accent);font-weight:600}
+input[type=range]{accent-color:var(--accent);vertical-align:middle}
+input[type=text]{background:var(--bg3);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 12px;font-size:.95rem;width:100%}
+.navrow{display:flex;justify-content:space-between;margin-top:26px;gap:10px}
+.note{font-size:.83rem;color:var(--dim);margin-top:10px}
+.hl{color:var(--accent)} .hl1{color:var(--c1)} .hl2{color:var(--c2)} .hl3{color:var(--c3)} .hl4{color:var(--c4)} .hl5{color:var(--c5)} .hl6{color:var(--c6)} .hl7{color:var(--c7)} .hl8{color:var(--c8)}
+
+/* ---------- 术语提示 ---------- */
+.term{border-bottom:1px dashed var(--accent);cursor:help;position:relative}
+.term::after{content:attr(data-tip);position:absolute;left:50%;transform:translateX(-50%) translateY(4px);bottom:140%;background:#000;color:#e6edf3;border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:max-content;max-width:300px;font-size:.8rem;line-height:1.5;z-index:10;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;white-space:normal}
+.term:hover::after{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- 可点击公式 ---------- */
+.eq2{background:#0a0e14;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+.eqline{text-align:center;font-size:1.15rem;font-family:"SF Mono",Consolas,monospace;display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:2px}
+.eqpart{cursor:pointer;padding:3px 7px;border-radius:7px;transition:background .15s}
+.eqpart:hover{background:rgba(88,166,255,.14)}
+.eqpart.sel{background:rgba(88,166,255,.22);outline:1px solid var(--accent)}
+.eqpart.plain{cursor:default}
+.eqpart.plain:hover{background:none}
+.eqexpl{margin-top:12px;font-size:.88rem;background:var(--bg2);border-left:3px solid var(--accent);border-radius:0 8px 8px 0;padding:10px 14px;display:none}
+.eqhint{font-size:.78rem;color:var(--dim);text-align:center;margin-top:8px}
+
+/* ---------- 逐步计算器 ---------- */
+.stepper{margin-top:12px}
+.stepline{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:9px 14px;margin-top:8px;font-size:.9rem;animation:fadein .3s}
+.stepline .mono{color:var(--c3)}
+
+/* ---------- 测验 ---------- */
+.quiz .q{margin-bottom:20px}
+.quiz .q .qt{font-weight:600;margin-bottom:10px}
+.quiz .opt{display:block;width:100%;text-align:left;background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px;color:var(--text);font-size:.9rem;cursor:pointer;transition:border-color .15s;font-family:inherit}
+.quiz .opt:hover{border-color:var(--accent)}
+.quiz .opt.correct{border-color:var(--good);background:rgba(63,185,80,.12)}
+.quiz .opt.wrong{border-color:var(--bad);background:rgba(248,81,73,.12)}
+.quiz .opt:disabled{cursor:default}
+.quiz .expl{display:none;font-size:.85rem;color:var(--dim);background:#0a0e14;border-left:3px solid var(--accent);border-radius:0 8px 8px 0;padding:10px 14px;margin-top:6px}
+.quiz .expl.show{display:block}
+.quiz .score{font-weight:700;margin-top:8px}
+
+/* ---------- 动画通用 ---------- */
+.chip{display:inline-block;border-radius:7px;padding:3px 9px;margin:3px;font-family:"SF Mono",Consolas,monospace;font-size:.85rem;color:#0d1117;font-weight:600}
+.layerbox{fill:var(--bg3);stroke:var(--line);rx:8}
+.glow{filter:drop-shadow(0 0 6px var(--accent))}
+.bar{transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.fadeup{animation:fadein .4s}
+svg text{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+</style>
+</head>
+<body>
+<header>
+  <h1 onclick="showHome()">⚡ 大模型训练<span>实验室</span></h1>
+  <span id="crumb"></span>
+  <span id="progressPill">0 / 9 节</span>
+</header>
+<main>
+  <div id="home"></div>
+  <div id="lesson" class="lesson"></div>
+</main>
+<script>
+"use strict";
+/* ================= 核心引擎 ================= */
+const $ = s => document.querySelector(s);
+const el = (tag, attrs={}, html="") => { const e=document.createElement(tag); for(const k in attrs) e.setAttribute(k,attrs[k]); e.innerHTML=html; return e; };
+let progress = {visited:{}, scores:{}};
+try { const p = JSON.parse(localStorage.getItem("llmlab_cn")||"null"); if(p) progress = p; } catch(e){}
+const save = () => { try{ localStorage.setItem("llmlab_cn", JSON.stringify(progress)); }catch(e){} };
+let timers = [];
+const later = (fn,ms) => timers.push(setTimeout(fn,ms));
+const every = (fn,ms) => timers.push(setInterval(fn,ms));
+const clearTimers = () => { timers.forEach(t=>{clearTimeout(t);clearInterval(t);}); timers=[]; };
+// 术语速记：term("梯度","gradient","提示文字")
+const term = (zh,en,tip) => `<span class="term" data-tip="${tip}">${zh}<span style="color:var(--dim);font-size:.85em">（${en}）</span></span>`;
+
+const STAGES = [
+ {id:"math", icon:"🧮", color:"var(--c0)", title:"数学预备课", en:"Math Primer", sub:"看懂全部公式，只需要这 4 个小工具——每个都用真实数字算给你看",
+  blurb:"点积 · e 和 log · 导数 · 矩阵——10 分钟补齐"},
+ {id:"data", icon:"📚", color:"var(--c1)", title:"数据", en:"Data", sub:"几万亿个 token，先狠狠过滤——知识从哪里来",
+  blurb:"知识的来源"},
+ {id:"token", icon:"🔤", color:"var(--c2)", title:"分词", en:"Tokenization", sub:"把文字切成小块，再变成数字编号——模型唯一能吃的食物",
+  blurb:"把文字切碎喂给模型"},
+ {id:"arch", icon:"🏗️", color:"var(--c3)", title:"模型架构", en:"Transformer", sub:"被训练的那台机器：注意力 + MLP，一层层叠起来",
+  blurb:"被训练的那台机器"},
+ {id:"fwd", icon:"➡️", color:"var(--c4)", title:"前向传播", en:"Forward Pass", sub:"猜下一个词，输出每个候选词的概率",
+  blurb:"一次猜一个词"},
+ {id:"loss", icon:"🎯", color:"var(--c5)", title:"损失与反向传播", en:"Loss & Backprop", sub:"量化错误有多大，再把修正信号一层层传回去",
+  blurb:"从错误中学习"},
+ {id:"optim", icon:"⛰️", color:"var(--c6)", title:"优化器与训练循环", en:"Optimizer", sub:"Adam、学习率、几百万步——真正的“学习”发生在这里",
+  blurb:"沿着山坡往下滚"},
+ {id:"scale", icon:"🖥️", color:"var(--c7)", title:"规模化与并行", en:"Scaling", sub:"几万张 GPU 像一台机器一样协同工作",
+  blurb:"为什么需要一个数据中心"},
+ {id:"align", icon:"🤝", color:"var(--c8)", title:"微调与 RLHF", en:"Finetuning & RLHF", sub:"从“接话茬机器”变成“有用的助手”",
+  blurb:"教它好好说话"}
+];
+const RENDERERS = {};
+const QUIZZES = {};
+
+function updatePill(){
+  const done = STAGES.filter(s=>progress.visited[s.id]).length;
+  $("#progressPill").textContent = `${done} / 9 节`;
+}
+function showHome(){
+  clearTimers();
+  $("#lesson").classList.remove("active"); $("#lesson").innerHTML="";
+  $("#crumb").textContent="";
+  const h = $("#home"); h.style.display="block"; h.innerHTML="";
+  h.appendChild(el("div",{class:"hero"},
+    `<h2>一个大语言模型是怎么训练出来的？</h2>
+     <p>从原始网络文本到一个有用的助手，共 9 节课。每节都有<b>可以动手玩的动画</b>、
+     <b>可以点击拆解的公式</b>（每一项都用真实数字算给你看），以及一个小测验。
+     建议先上 10 分钟的数学预备课。</p>`));
+  const map = el("div",{class:"map"});
+  STAGES.forEach((s,i)=>{
+    const sc = progress.scores[s.id];
+    const stat = sc!==undefined ? `✓ 测验 ${sc}/3` : (progress.visited[s.id] ? "✓ 已学过" : "○ 未开始");
+    const n = el("div",{class:"node"+(i===0?" wide":""),style:`--nc:${s.color}`},
+      i===0
+      ? `<div class="icon">${s.icon}</div><div><h3>第 0 节 · ${s.title} <span style="color:var(--dim);font-weight:400;font-size:.8rem">${s.en}</span></h3>
+         <p>${s.blurb}</p><div class="stat">${stat}</div></div>`
+      : `<div class="num">${i}</div><div class="icon">${s.icon}</div>
+         <h3>${s.title}</h3><p>${s.blurb}</p><div class="stat">${stat}</div>`);
+    n.onclick = ()=>showStage(i);
+    map.appendChild(n);
+  });
+  h.appendChild(map);
+  updatePill();
+}
+function showStage(i){
+  clearTimers();
+  const s = STAGES[i];
+  progress.visited[s.id]=true; save();
+  $("#home").style.display="none";
+  $("#crumb").textContent = `第 ${i} 节 / 共 8 节 — ${s.title}`;
+  const L = $("#lesson"); L.innerHTML=""; L.classList.add("active");
+  L.style.setProperty("--nc", s.color);
+  L.appendChild(el("div",{class:"lhead"},
+    `<span class="tag" style="background:${s.color}">第 ${i} 节</span><h2>${s.icon} ${s.title} <span style="color:var(--dim);font-size:.85rem;font-weight:400">${s.en}</span></h2>`));
+  L.appendChild(el("div",{class:"lsub"}, s.sub));
+  const body = el("div"); L.appendChild(body);
+  RENDERERS[s.id](body);
+  const qcard = el("div",{class:"card quiz"},`<h4>✅ 检验一下理解</h4>`);
+  renderQuiz(s.id, qcard);
+  L.appendChild(qcard);
+  const nav = el("div",{class:"navrow"});
+  const back = el("button",{class:"btn"}, i>0 ? `← 第 ${i-1} 节 ${STAGES[i-1].title}` : "← 返回地图");
+  back.onclick = ()=> i>0 ? showStage(i-1) : showHome();
+  const fwd = el("button",{class:"btn primary"}, i<8 ? `下一节：${STAGES[i+1].title} →` : "完成 → 返回地图");
+  fwd.onclick = ()=> i<8 ? showStage(i+1) : showHome();
+  nav.append(back,fwd); L.appendChild(nav);
+  window.scrollTo({top:0});
+  updatePill();
+}
+function renderQuiz(id, container){
+  const qs = QUIZZES[id];
+  let answered = 0, right = 0;
+  qs.forEach((q,qi)=>{
+    const qd = el("div",{class:"q"},`<div class="qt">${qi+1}. ${q.q}</div>`);
+    const expl = el("div",{class:"expl"}, q.expl);
+    q.opts.forEach((o,oi)=>{
+      const b = el("button",{class:"opt"}, o);
+      b.onclick = ()=>{
+        qd.querySelectorAll(".opt").forEach((x,xi)=>{ x.disabled=true; if(xi===q.a) x.classList.add("correct"); });
+        if(oi!==q.a) b.classList.add("wrong"); else right++;
+        expl.classList.add("show");
+        if(++answered===qs.length){
+          container.appendChild(el("div",{class:"score"},
+            `得分：${right}/${qs.length} ${right===qs.length?"🎉 全对！":right>=2?"👍 不错。":"📖 建议把上面的动画再玩一遍。"}`));
+          progress.scores[id]=right; save(); updatePill();
+        }
+      };
+      qd.appendChild(b);
+    });
+    qd.appendChild(expl);
+    container.appendChild(qd);
+  });
+}
+/* ---------- 可点击公式组件 ----------
+   eqBox([{t:"−log", c:"var(--c5)", e:"解释HTML"}, {t:"(", plain:true}, ...]) */
+function eqBox(parts, hint){
+  const box = el("div",{class:"eq2"});
+  const line = el("div",{class:"eqline"});
+  const expl = el("div",{class:"eqexpl"});
+  parts.forEach(p=>{
+    const s = el("span",{class:"eqpart"+(p.e?"":" plain"),style:p.c?`color:${p.c}`:""}, p.t);
+    if(p.e) s.onclick = ()=>{
+      line.querySelectorAll(".eqpart").forEach(x=>x.classList.remove("sel"));
+      s.classList.add("sel"); expl.innerHTML=p.e; expl.style.display="block";
+    };
+    line.appendChild(s);
+  });
+  box.appendChild(line);
+  box.appendChild(el("div",{class:"eqhint"}, hint || "👆 公式里每一项都可以点——点一下看它到底是什么意思"));
+  box.appendChild(expl);
+  return box;
+}
+/* ---------- 逐步计算器 ---------- */
+function stepper(steps, startLabel="▶ 一步步算给我看"){
+  const box = el("div",{class:"stepper"});
+  const btn = el("button",{class:"btn primary"}, startLabel);
+  const out = el("div");
+  let i = 0;
+  btn.onclick = ()=>{
+    if(i >= steps.length){ out.innerHTML=""; i=0; btn.textContent=startLabel; return; }
+    out.appendChild(el("div",{class:"stepline"}, steps[i]));
+    i++;
+    btn.textContent = i>=steps.length ? "↺ 重新算一遍" : `下一步（${i}/${steps.length}）→`;
+  };
+  box.append(btn, out);
+  return box;
+}
+
+/* ================= 各节内容 ================= */
+/* ---------- 0. 数学预备课 ---------- */
+RENDERERS.math = (root)=>{
+  root.appendChild(el("div",{class:"card"},`
+    <h4>🎯 这节课的目标</h4>
+    <p>后面所有公式，拆开看其实只用到 <b>4 个数学工具</b>。把这 4 个搞明白，公式就不再是天书：</p>
+    <p>① ${term("点积","dot product","两串数字对应相乘再相加，结果是一个数，衡量两者有多相似")} —— 衡量两个东西<b>有多相似</b><br>
+       ② <b>e<sup>x</sup> 和 log</b> —— 一对互逆的“放大镜”和“压缩器”<br>
+       ③ ${term("导数","derivative","函数在某点的斜率：输入动一点点，输出变多少")} —— 告诉你<b>往哪边走、走多快</b><br>
+       ④ ${term("矩阵乘法","matrix multiply","很多个点积同时做。GPU 最擅长的就是这个")} —— 就是①的批量版</p>`));
+
+  /* --- ① 点积 --- */
+  const a = el("div",{class:"anim"});
+  a.appendChild(el("h4",{},"▶ 工具①：点积 = 给“相似度”打分"));
+  a.appendChild(el("div",{class:"note",style:"margin:0 0 10px"},
+    `模型里每个词都是一个${term("向量","vector","一串数字，可以理解为高维空间里的一个点；位置代表“意思”")}。
+     下面是 3 个词的玩具向量（真实模型里有几千个数字，这里用 2 个演示）。<b>方向越接近，点积越大。</b>点一对词试试：`));
+  const row = el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"});
+  const VECS = {"猫":[3.0,1.0], "狗":[2.6,1.4], "经济":[0.4,3.2]};
+  const VC = {"猫":"var(--c3)","狗":"var(--c2)","经济":"var(--c6)"};
+  const PAIRS0 = [["猫","狗"],["猫","经济"],["狗","经济"]];
+  const wrap = el("div",{style:"display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start"});
+  const svg = el("div",{style:"flex:0 0 auto"});
+  svg.innerHTML = `<svg id="dotSvg" viewBox="0 0 240 200" style="width:230px"></svg>`;
+  const right = el("div",{style:"flex:1;min-width:260px"});
+  right.innerHTML = `<div class="mono" style="font-size:.85rem;color:var(--dim)">猫 = [3.0, 1.0]　狗 = [2.6, 1.4]　经济 = [0.4, 3.2]</div><div id="dotOut"></div>`;
+  function drawVecs(hi){
+    const s = svg.querySelector("#dotSvg");
+    let h = `<line x1="20" y1="180" x2="230" y2="180" stroke="var(--line)"/><line x1="20" y1="180" x2="20" y2="8" stroke="var(--line)"/>`;
+    for(const k in VECS){
+      const [x,y]=VECS[k]; const X=20+x*52, Y=180-y*48;
+      const on = !hi || hi.includes(k);
+      h += `<line x1="20" y1="180" x2="${X}" y2="${Y}" stroke="${VC[k]}" stroke-width="${on?3:1.5}" opacity="${on?1:.25}"/>
+            <circle cx="${X}" cy="${Y}" r="4" fill="${VC[k]}" opacity="${on?1:.25}"/>
+            <text x="${X+6}" y="${Y}" fill="${VC[k]}" font-size="13" opacity="${on?1:.3}">${k}</text>`;
+    }
+    s.innerHTML = h;
+  }
+  PAIRS0.forEach(([p,q])=>{
+    const b = el("button",{class:"btn"},`${p} · ${q}`);
+    b.onclick = ()=>{
+      row.querySelectorAll(".btn").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+      drawVecs([p,q]);
+      const [a1,a2]=VECS[p],[b1,b2]=VECS[q];
+      const m1=(a1*b1), m2=(a2*b2), sum=m1+m2;
+      const out = right.querySelector("#dotOut"); out.innerHTML="";
+      out.appendChild(stepper([
+        `<b>规则：对应位置相乘，再全部相加。</b>　${p}=[${a1}, ${a2}]，${q}=[${b1}, ${b2}]`,
+        `第 1 个位置相乘：<span class="mono">${a1} × ${b1} = ${m1.toFixed(2)}</span>`,
+        `第 2 个位置相乘：<span class="mono">${a2} × ${b2} = ${m2.toFixed(2)}</span>`,
+        `相加：<span class="mono">${m1.toFixed(2)} + ${m2.toFixed(2)} = <b>${sum.toFixed(2)}</b></span>`,
+        sum>7 ? `✅ <b>${sum.toFixed(2)} 很大</b> → “${p}”和“${q}”方向接近 → 模型认为它们<b>意思相近</b>。左图里两个箭头几乎指同一个方向。`
+              : `📉 <b>${sum.toFixed(2)} 比较小</b> → 两个箭头方向差得远 → 模型认为“${p}”和“${q}”<b>关系不大</b>。后面讲注意力（attention）时，全靠这个分数决定“该看谁”。`
+      ]));
+    };
+    row.appendChild(b);
+  });
+  wrap.append(svg,right);
+  a.append(row,wrap);
+  drawVecs(null);
+  root.appendChild(a);
+
+  /* --- ② e 和 log --- */
+  const b = el("div",{class:"anim"});
+  b.innerHTML = `<h4>▶ 工具②：e<sup>x</sup>（放大镜）和 log（压缩器）</h4>
+    <p class="note" style="margin:0 0 10px"><b>e ≈ 2.718</b>，一个数学常数。e<sup>x</sup> 的特点：结果永远是正数，而且 x 稍微大一点、结果就大很多——<b>专门用来“拉开差距”</b>（softmax 用它）。拖动看看：</p>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span class="mono">x = <b id="ev1" class="hl3">2.0</b></span>
+      <input type="range" id="eSlider" min="-3" max="8" step="0.5" value="2" style="flex:1;min-width:160px">
+      <span class="mono">e<sup>x</sup> = <b id="ev2" class="hl4">7.39</b></span>
+    </div>
+    <div style="background:var(--bg3);border-radius:6px;height:16px;margin-top:8px;overflow:hidden;max-width:560px">
+      <div id="eBar" class="bar" style="height:100%;background:var(--c4);width:10%"></div></div>
+    <div class="note" id="eMsg"></div>
+    <hr style="border-color:var(--line);margin:16px 0">
+    <p class="note" style="margin:0 0 8px"><b>log 是 e<sup>x</sup> 的反操作</b>（“e 的几次方等于这个数？”）。它把巨大的数压小、把很小的数变成很负——训练里用它把“概率”变成“损失”。记住三个锚点就够：</p>
+    <div class="mono" style="font-size:.92rem;line-height:2">
+      log(<span class="hl4">1</span>) = <span class="hl4">0</span>　→ 概率 100%，完全没意外，损失为 0<br>
+      log(<span class="hl3">0.5</span>) ≈ <span class="hl3">−0.69</span>　→ 五五开的猜测，小小的意外<br>
+      log(<span class="hl1">0.01</span>) ≈ <span class="hl1">−4.6</span>　→ 只给了 1% 的概率结果是对的，大大的意外
+    </div>
+    <p class="note">看出规律了吗：<b>概率越小 → log 越负</b>。所以损失函数取 <b>−log</b>（加个负号变成正数）：概率越小，损失越大。第 5 节会反复用到。</p>`;
+  const updE = ()=>{
+    const x = +b.querySelector("#eSlider").value, v = Math.exp(x);
+    b.querySelector("#ev1").textContent = x.toFixed(1);
+    b.querySelector("#ev2").textContent = v<0.02?v.toFixed(3):v>1000?Math.round(v).toLocaleString():v.toFixed(2);
+    b.querySelector("#eBar").style.width = Math.min(100, v/Math.exp(8)*100+1)+"%";
+    b.querySelector("#eMsg").innerHTML = x>=6?"x 从 6 → 8 只加了 2，结果却翻了 ~7 倍。这就是“指数爆炸”——softmax 靠它让高分选项一家独大。":x<=-1?"x 为负时结果是 0~1 之间的小正数，<b>但永远不会是 0 或负数</b>——所以 softmax 给每个词的概率都大于 0。":"试试拖到最右边和最左边。";
+  };
+  b.querySelector("#eSlider").addEventListener("input",updE); updE();
+  root.appendChild(b);
+
+  /* --- ③ 导数 --- */
+  const c = el("div",{class:"anim"});
+  c.innerHTML = `<h4>▶ 工具③：导数 = 当前位置的“坡度指南针”</h4>
+    <p class="note" style="margin:0 0 10px">假设损失是 <span class="mono">L = (w − 3)²</span>：权重 w=3 时损失最小（谷底）。
+    <b>导数（斜率）= 2(w−3)</b>，它告诉你两件事：<b>正负号 → 谷底在哪边；大小 → 离谷底多远。</b>拖动 w，再点“走一步”：</p>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <span class="mono">w = <b id="dw" class="hl3">0.5</b></span>
+      <input type="range" id="dSlider" min="0" max="6" step="0.1" value="0.5" style="width:180px">
+      <span class="mono">斜率 = <b id="ds" class="hl1">−5.0</b></span>
+      <button class="btn primary" id="dStep">走一步：w ← w − 0.3×斜率</button>
+    </div>
+    <svg viewBox="0 0 520 230" style="width:100%;max-width:520px" id="dSvg">
+      <path id="dCurve" fill="none" stroke="var(--c6)" stroke-width="2.5"/>
+      <line id="dTan" stroke="var(--c1)" stroke-width="2"/>
+      <circle id="dBall" r="8" fill="var(--c3)" class="glow"/>
+      <text x="438" y="222" fill="var(--c4)" font-size="12">谷底 w=3</text>
+    </svg>
+    <div class="note" id="dMsg"></div>`;
+  const DX=w=>40+w*73, DY=L=>205-L*20;
+  let dd=""; for(let w=0;w<=6;w+=0.08) dd+=(dd?"L":"M")+DX(w).toFixed(1)+" "+DY((w-3)**2).toFixed(1)+" ";
+  c.querySelector("#dCurve").setAttribute("d",dd);
+  let curW = 0.5;
+  function drawD(){
+    const L=(curW-3)**2, slope=2*(curW-3);
+    c.querySelector("#dw").textContent=curW.toFixed(2);
+    const ds=c.querySelector("#ds"); ds.textContent=(slope>0?"+":"")+slope.toFixed(1);
+    ds.style.color = Math.abs(slope)<0.3?"var(--good)":"var(--c1)";
+    c.querySelector("#dBall").setAttribute("cx",DX(curW));
+    c.querySelector("#dBall").setAttribute("cy",DY(L)-8);
+    const t=c.querySelector("#dTan");
+    t.setAttribute("x1",DX(curW-0.8)); t.setAttribute("y1",DY(L-slope*0.8));
+    t.setAttribute("x2",DX(curW+0.8)); t.setAttribute("y2",DY(L+slope*0.8));
+    c.querySelector("#dSlider").value=curW;
+    c.querySelector("#dMsg").innerHTML = Math.abs(slope)<0.3
+      ? "✅ 斜率 ≈ 0 → 到谷底了，损失最小。<b>训练的本质：让几十亿个 w 同时做你刚才做的事。</b>"
+      : `斜率 ${slope>0?"为正":"为负"} → 谷底在${slope>0?"左":"右"}边 → 更新规则 <span class="mono">w ← w − 学习率×斜率</span> 会把 w 往${slope>0?"左（减小）":"右（增大）"}推。离谷底越远斜率越大，步子自动越大。`;
+  }
+  c.querySelector("#dSlider").addEventListener("input",e=>{curW=+e.target.value;drawD();});
+  c.querySelector("#dStep").onclick=()=>{ curW = curW - 0.3*2*(curW-3); curW=Math.max(0,Math.min(6,curW)); drawD(); };
+  drawD();
+  root.appendChild(c);
+
+  root.appendChild(el("div",{class:"card"},`
+    <h4>④ 矩阵乘法 + 几个贯穿全程的词</h4>
+    <p><b>矩阵乘法</b>没有新东西：把很多个点积<b>同时</b>做完。一个 4096×4096 的矩阵乘一次 = 同时做 4096 个长度 4096 的点积。GPU 就是为这个而生的。</p>
+    <p>📌 <b>${term("参数 / 权重","parameter / weight","模型中可被训练修改的数字。说“70B 模型”就是指它有 700 亿个这样的数字")}</b>：矩阵里那些数字本身。“训练”= 不断微调这几百亿个数字。<br>
+    📌 <b>${term("向量","vector","一串数字 = 高维空间中的一个点。意思相近的词，点的位置也相近")}</b>：一串数字，代表一个“意思”。<br>
+    📌 <b>${term("梯度","gradient","所有参数的导数打包在一起：每个参数各自的“坡度指南针”")}</b>：刚才的“斜率”推广到几十亿个参数——每个参数都有自己的斜率。</p>
+    <p>就这些。后面每个公式出现时，你都可以点击它的每一项回看这 4 个工具。</p>`));
+};
+QUIZZES.math = [
+ {q:"两个词向量的点积很大，意味着什么？",
+  opts:["两个词出现频率都很高","两个向量方向接近，模型认为它们意思/关系相近","两个词的拼写相似","两个向量都很短"],
+  a:1, expl:"点积 = 对应相乘再相加，方向越一致结果越大。它是模型里“相似度打分器”，注意力机制（第 3 节）的核心就是 query 和 key 做点积。"},
+ {q:"−log(0.01) ≈ 4.6。在训练里这意味着什么？",
+  opts:["模型把 1% 的数据学坏了","模型只给正确答案 1% 的概率 → 非常意外 → 损失很大","模型的准确率是 4.6%","log 计算出错了"],
+  a:1, expl:"−log(p) 就是损失：给正确答案的概率 p 越小，−log(p) 越大。p=1 时损失为 0，p=0.01 时损失 4.6。“损失 = 模型的意外程度”。"},
+ {q:"某个权重 w 处的斜率（导数）是 −5，更新规则 w ← w − η×斜率 会怎么做？",
+  opts:["把 w 减小很多","把 w 增大（减去负数 = 加），而且因为斜率大、步子也大","不改变 w","把 w 直接设为 0"],
+  a:1, expl:"w − η×(−5) = w + 5η：斜率为负说明谷底在右边，所以往右走（增大 w）；|斜率|=5 比较大，说明离谷底远，步子也相应大。"}
+];
+
+/* ---------- 1. 数据 ---------- */
+RENDERERS.data = (root)=>{
+  root.appendChild(el("div",{class:"card"},`
+    <h4>💡 核心思想</h4>
+    <p>语言模型只学一件事：<b class="hl">预测下一个 token</b>（token 是什么？第 2 节细讲，先理解成“词的碎片”）。要学好这件事，它要读海量人类文字——网页、书籍、代码、论文，一线大模型通常要读 <b>10~15 万亿（T）个 token</b>。什么概念？一个人不吃不睡每天读 8 小时，大约要读 <b>几万年</b>。</p>
+    <p>但原始互联网文本很脏：大量重复、机器生成的垃圾、低质内容。所以数据管线的主要工作反而是<b class="hl1">扔东西</b>——一篇爆款文章被转载 5000 次，留 1 份就够；SEO 垃圾站的文字看着像话但毫无营养，全删。<b>模型本质上是数据集的压缩</b>：喂垃圾，学出来的就是垃圾。</p>`));
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 动画：数据清洗流水线</h4>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <button class="btn primary" id="dataGo">开始进料</button>
+      <span class="note" style="margin:0">每个小方块是一篇文档。点击红色闸门看它在过滤什么。注意被扔掉的比例。</span>
+    </div>
+    <svg id="dataSvg" viewBox="0 0 920 240" style="width:100%">
+      <text x="10" y="24" fill="var(--dim)" font-size="13">原始网络抓取</text>
+      <text x="830" y="24" fill="var(--c4)" font-size="13">最终训练集</text>
+      <g id="dfilters"></g>
+      <g id="ddocs"></g>
+      <text id="dkept" x="830" y="225" fill="var(--c4)" font-size="13">保留：0</text>
+      <text id="ddrop" x="10" y="225" fill="var(--c1)" font-size="13">扔掉：0</text>
+    </svg>
+    <div id="dinfo" class="note">ℹ️ 点击上面的过滤闸门。</div>`);
+  root.appendChild(a);
+  const FILTERS = [
+    {x:240, name:"语言 / 质量过滤", desc:"用小型分类器给每个网页打分：是不是通顺的文章？有没有信息量？SEO 垃圾、乱码、模板页全部丢弃——原始抓取常有 80% 以上在这一关被扔掉。"},
+    {x:460, name:"去重", desc:"精确去重 + 模糊去重（MinHash 算法找“几乎一样”的文档）。重复内容会让模型死记硬背原文，而不是学会一般规律，还浪费算力。"},
+    {x:680, name:"安全 / 隐私过滤", desc:"删除个人隐私信息（电话、住址等）、恶意内容——不想让模型学会、更不想让它复述出来的东西。"}
+  ];
+  const fg = a.querySelector("#dfilters");
+  FILTERS.forEach((f,i)=>{
+    fg.innerHTML += `<g class="fgate" data-i="${i}" style="cursor:pointer">
+      <rect x="${f.x-14}" y="40" width="28" height="160" rx="8" fill="var(--bg3)" stroke="var(--c1)" stroke-width="1.5"/>
+      <text x="${f.x}" y="125" fill="var(--text)" font-size="12" text-anchor="middle" transform="rotate(-90 ${f.x} 125)">${f.name}</text>
+    </g>`;
+  });
+  fg.querySelectorAll(".fgate").forEach(g=>{
+    g.addEventListener("click",()=>{
+      const f = FILTERS[+g.dataset.i];
+      a.querySelector("#dinfo").innerHTML = `<b style="color:var(--c1)">${f.name}：</b>${f.desc}`;
+    });
+  });
+  let kept=0, dropped=0, running=false;
+  const docsG = a.querySelector("#ddocs");
+  function spawnDoc(){
+    const d = document.createElementNS("http://www.w3.org/2000/svg","g");
+    const y = 55+Math.random()*130;
+    d.innerHTML = `<rect width="26" height="18" rx="3" fill="var(--c6)" opacity=".9"/><line x1="4" y1="6" x2="22" y2="6" stroke="#0d1117"/><line x1="4" y1="12" x2="18" y2="12" stroke="#0d1117"/>`;
+    docsG.appendChild(d);
+    let x=20; const dieAt = Math.random()<0.7 ? FILTERS[Math.floor(Math.random()*3)].x : 999;
+    const iv = setInterval(()=>{
+      x+=6;
+      if(x>=dieAt){
+        clearInterval(iv); dropped++; a.querySelector("#ddrop").textContent="扔掉："+dropped;
+        let vy=0, fy=y;
+        const fall=setInterval(()=>{ vy+=2; fy+=vy; d.setAttribute("transform",`translate(${x},${fy})`); d.setAttribute("opacity",Math.max(0,1-vy/16));
+          if(fy>260){clearInterval(fall); d.remove();} },40);
+        d.querySelector("rect").setAttribute("fill","var(--c1)");
+        return;
+      }
+      if(x>860){ clearInterval(iv); kept++; a.querySelector("#dkept").textContent="保留："+kept; d.remove(); return; }
+      d.setAttribute("transform",`translate(${x},${y})`);
+    },40);
+    timers.push(iv);
+  }
+  a.querySelector("#dataGo").onclick = (e)=>{
+    if(running) return; running=true; e.target.textContent="进料中…";
+    every(spawnDoc, 350);
+  };
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📌 记住这几个数</h4>
+    <p>📏 一线模型的预训练数据：<b>约 10~15T token</b>（≈ 50TB 以上的纯文本）。🗑️ 原始抓取在训练前被砍掉 <b>90% 以上</b>。⚖️ 数据还要刻意<b>配比</b>：比如加大代码和高质量书籍的比例——配比直接决定模型擅长什么。一个常见的反直觉结论：<b>多喂代码，连写作和推理都会变好</b>，因为代码迫使模型学会严格的逻辑结构。</p>`));
+};
+QUIZZES.data = [
+ {q:"为什么训练前要扔掉绝大部分抓取到的数据？",
+  opts:["硬盘不够大，存不下","低质量和重复的文本会让模型学坏：垃圾教出垃圾，重复导致死记硬背","法律规定必须删除 90%","GPU 只能读过滤后的格式"],
+  a:1, expl:"花算力在垃圾或重复数据上不仅浪费，还有害——重复让模型背原文而非学规律，垃圾文本教坏语言质量。数据清洗是训练中性价比最高的环节之一。"},
+ {q:"预训练让模型学会的那“一件事”是什么？",
+  opts:["礼貌地回答问题","在不同语言之间翻译","预测文本中的下一个 token","从数据库里检索事实"],
+  a:2, expl:"其他能力（问答、翻译、推理）都是把“预测下一个 token”学到极致后<b>涌现</b>出来的副产品。这是整门课最重要的一句话。"},
+ {q:"去重（deduplication）为什么重要？",
+  opts:["能让数据集按字母排序","重复文本让模型死记硬背原文，而不是学会一般规律","能压缩文件、加快读取","GPU 遇到重复输入会崩溃"],
+  a:1, expl:"同一篇文档见过几百次，模型就会逐字背下来——浪费参数容量，还增加原文泄露的风险。我们要它学“规律”，不是背“课文”。"}
+];
+
+/* ---------- 2. 分词 ---------- */
+const TOKVOCAB = ["ing","tion","the","and","er","est","un","re","atio","ation","is","at","en","ed","es","or","an","al","ar","it","ll","on","in","le","ow","ck","qu","th","ke","tr","ain","ans","form","train","model","learn","token","large"," ", ".",",","!","?"];
+RENDERERS.token = (root)=>{
+  root.appendChild(el("div",{class:"card"},`
+    <h4>💡 核心思想</h4>
+    <p>神经网络只认数字，不认文字。${term("分词器","tokenizer","把文本切成 token 并映射为整数编号的程序，独立于模型本体，训练前就准备好")}负责翻译：把文本切成小块（<b>token</b>），每块对应一个整数编号。比如 <span class="mono">"unhappiness"</span> 可能切成 <span class="mono">un + happi + ness</span> 三个 token，编号 <span class="mono">[517, 28634, 2061]</span>。</p>
+    <p>现代模型用 <b>BPE（Byte-Pair Encoding，字节对编码）</b>造词表：从单个字符出发，<b class="hl">反复把语料里出现最频繁的相邻组合合并成新块</b>，重复几万次，得到一个 5万~25万 块的词表。结果很优雅：常见词（the、ing）独占一个 token，生僻词自动拆成熟悉的小块——词表不大，却能表示<b>任何</b>文本，连错别字和新造词都不怕。</p>`));
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 动手玩：实时分词器（玩具版 BPE）</h4>
+    <p class="note" style="margin:0 0 8px">随便改下面的英文句子（这个玩具词表只学过英文；中文会发生什么？见下方说明）：</p>
+    <input type="text" id="tokIn" value="The model is learning to train transformers!" spellcheck="false">
+    <div id="tokOut" style="margin-top:12px;min-height:42px"></div>
+    <div class="note" id="tokCount"></div>`);
+  root.appendChild(a);
+  const COLORS=["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)","var(--c7)","var(--c8)"];
+  const vocab = TOKVOCAB.slice().sort((x,y)=>y.length-x.length);
+  function tokenize(s){
+    const out=[]; let i=0;
+    while(i<s.length){
+      let hit=null;
+      for(const v of vocab){ if(s.toLowerCase().startsWith(v,i)){hit=s.slice(i,i+v.length);break;} }
+      if(!hit) hit=s[i];
+      out.push(hit); i+=hit.length;
+    }
+    return out;
+  }
+  function renderTok(){
+    const toks = tokenize(a.querySelector("#tokIn").value);
+    const out = a.querySelector("#tokOut"); out.innerHTML="";
+    toks.forEach((t,i)=>{
+      const id = 1000 + (Array.from(t).reduce((h,c)=>h*31+c.charCodeAt(0),7) % 49000);
+      const c = el("span",{class:"chip fadeup",style:`background:${COLORS[i%8]}`,title:"token 编号 "+id}, t.replace(/ /g,"␣"));
+      out.appendChild(c);
+    });
+    a.querySelector("#tokCount").innerHTML = `共 <b>${toks.length}</b> 个 token · 鼠标悬停色块可看整数编号 · 注意 "train"、"ing"、"form" 都是独立的一块——它们在英文语料里太常见了`;
+  }
+  a.querySelector("#tokIn").addEventListener("input",renderTok); renderTok();
+
+  const b = el("div",{class:"anim"},`
+    <h4>▶ 动画：BPE 的词表是怎么“长”出来的</h4>
+    <p class="note" style="margin:0 0 10px">BPE 靠<b>数数</b>建词表。以单词 <b>"lowering"</b> 为例，一步步点：</p>
+    <div id="bpeRow" style="font-size:1.05rem;margin:10px 0"></div>
+    <button class="btn primary" id="bpeNext">合并出现最频繁的一对 →</button>
+    <span class="note" id="bpeMsg" style="margin-left:10px"></span>`);
+  root.appendChild(b);
+  const steps = [
+    {toks:["l","o","w","e","r","i","n","g"], msg:"起点：拆到单个字母。"},
+    {toks:["l","o","w","e","r","in","g"], msg:"统计整个语料：“i+n”是最常见的相邻对 → 合并成新块 “in”。"},
+    {toks:["l","o","w","e","r","ing"], msg:"“in+g”也极常见 → 合并成 “ing”。注意：这条规则一旦学会，所有单词都受益。"},
+    {toks:["lo","w","e","r","ing"], msg:"“l+o”合并 → “lo”。"},
+    {toks:["low","e","r","ing"], msg:"“lo+w”合并 → “low”。"},
+    {toks:["low","er","ing"], msg:"“e+r”合并 → “er”。"},
+    {toks:["lower","ing"], msg:"“low+er”合并 → “lower”。最终：2 个 token。每一步合并都成为词表里的永久规则，总共重复几万次。"}
+  ];
+  let si=0;
+  const drawBpe=()=>{ const r=b.querySelector("#bpeRow"); r.innerHTML="";
+    steps[si].toks.forEach((t,i)=>r.appendChild(el("span",{class:"chip fadeup",style:`background:${COLORS[i%8]}`},t)));
+    b.querySelector("#bpeMsg").textContent=steps[si].msg; };
+  b.querySelector("#bpeNext").onclick=()=>{ si=(si+1)%steps.length; drawBpe(); };
+  drawBpe();
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📌 三个常见疑问</h4>
+    <p><b>① 中文怎么办？</b>BPE 在“字节”层面工作，对汉字一样适用：常见词（“中国”“因为”）可能合并成 1 个 token，少见的字 1~2 个 token。同样的算法，不需要分词词典。</p>
+    <p><b>② token 编号之后呢？</b>编号本身没有含义（517 不比 518 “大”）。下一节会看到：每个编号去查一张表，换成一个<b>向量</b>（第 0 节的工具①），意思才真正进入模型。</p>
+    <p><b>③ 为什么模型数不清 "strawberry" 里有几个 r？</b>因为它看到的是 token 块（可能是 <span class="mono">str+awberry</span>），<b>从来没见过单个字母</b>。很多“AI 犯傻”案例的根源就是分词。另外：token 数 = 成本——API 按 token 计费、上下文长度按 token 算（1 token ≈ ¾ 个英文单词 ≈ 0.5~1 个汉字）。</p>`));
+};
+QUIZZES.token = [
+ {q:"BPE 是怎么建立词表的？",
+  opts:["语言学家手写规则","反复合并语料中出现最频繁的相邻字符对","按空格切分文本","用一本固定的英文词典"],
+  a:1, expl:"BPE 是纯统计的：数一遍语料 → 合并最常见的相邻对 → 重复几万次。常见字符串自然“长”成单个 token，全程不需要任何语言学知识。"},
+ {q:"为什么“读过整个互联网”的模型会数不清 strawberry 里有几个 r？",
+  opts:["训练时没见过这个词","它看到的是 token 块，不是单个字母——字母对它根本不可见","数数需要计算器工具","这个词太长，超出记忆"],
+  a:1, expl:"“strawberry”可能只是 1~3 个 token，块内部的字母模型看不见。这是“能写诗却数不了字母”这种反差的真正原因。"},
+ {q:"遇到分词器从没见过的新词会发生什么？",
+  opts:["模型报错崩溃","被替换成 [未知] 符号","被拆成更小的已知块，最差拆到字节，总能表示","被悄悄跳过"],
+  a:2, expl:"BPE 会回退到更小的子块、最终到原始字节——任何字符串都能编码，只是 token 多一些。没有“未知词”，这是 BPE 的核心优点。"}
+];
+
+/* ---------- 3. 模型架构 ---------- */
+RENDERERS.arch = (root)=>{
+  root.appendChild(el("div",{class:"card"},`
+    <h4>💡 核心思想</h4>
+    <p>被训练的机器叫 <b class="hl3">Transformer</b>：同样结构的“块”一层层叠起来，每块包含两部分——
+    ${term("注意力","attention","让每个 token 环顾四周、把相关 token 的信息拉进来的机制")}（看上下文）和
+    ${term("MLP","多层感知机 / 前馈网络","每个 token 独立通过的小网络，存放大部分“知识”")}（消化信息）。
+    GPT-3 有 96 层这样的块；所谓“70B 模型”就是这些块里总共有 700 亿个可调数字（参数）。</p>
+    <p>先看全身解剖图（每个部件都能点），再单独玩注意力。</p>`));
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 解剖图：点击每个部件</h4>
+    <div style="display:flex;gap:18px;flex-wrap:wrap">
+      <svg id="archSvg" viewBox="0 0 300 430" style="width:280px;flex:0 0 auto">
+        <g class="apart" data-k="emb" style="cursor:pointer"><rect x="60" y="370" width="180" height="42" class="layerbox" stroke-width="1.5"/><text x="150" y="396" text-anchor="middle" fill="var(--c2)" font-size="14">词嵌入 Embedding</text></g>
+        <g class="apart" data-k="attn" style="cursor:pointer"><rect x="60" y="300" width="180" height="42" class="layerbox"/><text x="150" y="326" text-anchor="middle" fill="var(--c3)" font-size="14">注意力 Attention</text></g>
+        <g class="apart" data-k="mlp" style="cursor:pointer"><rect x="60" y="240" width="180" height="42" class="layerbox"/><text x="150" y="266" text-anchor="middle" fill="var(--c4)" font-size="14">MLP</text></g>
+        <rect x="44" y="226" width="212" height="130" rx="12" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
+        <text x="262" y="290" fill="var(--dim)" font-size="11" transform="rotate(90 262 290)">块 × N 层</text>
+        <g class="apart" data-k="stack" style="cursor:pointer">
+          <rect x="60" y="170" width="180" height="34" class="layerbox" opacity=".75"/><text x="150" y="192" text-anchor="middle" fill="var(--dim)" font-size="12">… 更多块 …</text>
+        </g>
+        <g class="apart" data-k="head" style="cursor:pointer"><rect x="60" y="100" width="180" height="42" class="layerbox"/><text x="150" y="126" text-anchor="middle" fill="var(--c1)" font-size="14">输出头 Output head</text></g>
+        <text x="150" y="80" text-anchor="middle" fill="var(--c4)" font-size="13">↑ 下一个 token 的概率</text>
+        <text x="150" y="428" text-anchor="middle" fill="var(--dim)" font-size="12">↑ token 编号进入</text>
+        <line x1="150" y1="370" x2="150" y2="342" stroke="var(--line)"/><line x1="150" y1="300" x2="150" y2="282" stroke="var(--line)"/>
+        <line x1="150" y1="240" x2="150" y2="204" stroke="var(--line)"/><line x1="150" y1="170" x2="150" y2="142" stroke="var(--line)"/>
+      </svg>
+      <div style="flex:1;min-width:260px" id="archInfo" class="note">ℹ️ 点击左图任意部件。</div>
+    </div>`);
+  root.appendChild(a);
+  const INFO = {
+    emb:`<b style="color:var(--c2)">词嵌入（Embedding）——编号变向量。</b>每个 token 编号去查一张大表，换成几千个数字组成的向量（第 0 节工具①）。举例（真实模型是 4096 维，这里示意 4 维）：<br>
+      <span class="mono" style="font-size:.85rem">猫 → [0.82, −0.31, 0.05, 1.20]<br>狗 → [0.79, −0.28, 0.11, 1.15]<br>经济 → [−0.40, 0.95, −1.10, 0.02]</span><br>
+      注意“猫”和“狗”的数字很接近、“经济”差很远——<b>意思相近 = 向量相近</b>。这张表本身也是参数，训练中被慢慢调好。另外还要加入“位置信息”，让模型知道词的先后顺序。`,
+    attn:`<b style="color:var(--c3)">注意力——Transformer 的超能力。</b>打个比方：每个 token 来到图书馆——<br>
+      🙋 它举着一张<b>查询条 query</b>：“我想找什么信息？”<br>
+      🏷️ 每本书（其他 token）有个<b>标签 key</b>：“我有什么信息？”<br>
+      📖 还有<b>内容 value</b>：真正可以被借走的信息。<br>
+      query 和每个 key 做<b>点积</b>（工具①！）打相似分，分高的书内容被借得多。这就是“它”能找到指代对象、模型能用几千词之外的上下文的原理。每层有几十个“头”并行做这件事，各学各的关系模式。下面有真实数字演算。`,
+    mlp:`<b style="color:var(--c4)">MLP（前馈网络）——知识仓库。</b>注意力收集完上下文后，每个 token 的向量独立通过一个两层小网络。全模型约 <b>⅔ 的参数</b>都在这里，作用类似一个写进权重里的“联想记忆库”：输入向量里有“巴黎”+“首都”的特征，就会激活“法国”方向的输出。你问模型的事实大多存在这儿。`,
+    stack:`<b style="color:var(--dim)">层层堆叠。</b>每一块结构相同，分工却不同（训练后自然分化）：<b>底层</b>处理拼写、语法等局部规律；<b>中层</b>组合出概念和事实；<b>顶层</b>负责把一切汇总成对下一个词的判断。深度是“抽象能力”的来源——这也是“深度”学习的本义。`,
+    head:`<b style="color:var(--c1)">输出头——亮出分数。</b>最顶层的向量和词表里<b>每一个</b> token 比对（又是点积），得到每个候选词一个原始分数，叫 ${term("logit","逻辑值","softmax 之前的原始分数，可正可负，越大代表模型越倾向这个词")}。再经过 softmax（下一节详解）变成概率。`
+  };
+  a.querySelectorAll(".apart").forEach(g=>{
+    g.addEventListener("click",()=>{
+      a.querySelectorAll(".apart rect").forEach(r=>r.classList.remove("glow"));
+      g.querySelector("rect").classList.add("glow");
+      a.querySelector("#archInfo").innerHTML = INFO[g.dataset.k];
+    });
+  });
+  const b = el("div",{class:"anim"},`
+    <h4>▶ 动画：注意力实战 —— 点击一个词</h4>
+    <p class="note" style="margin:0 0 12px">句子：“小猫坐在垫子上，因为它很软”。点击任意词，看它在“看”谁。线越粗 = 注意力权重越大。</p>
+    <svg id="attSvg" viewBox="0 0 880 150" style="width:100%"></svg>
+    <div class="note" id="attMsg">先点 <b>“它”</b> ——模型怎么知道“它”指的是什么？</div>`);
+  root.appendChild(b);
+  const WORDS = ["小猫","坐在","垫子","上","因为","它","很","软"];
+  const ATT = { 5:{0:.35,2:.45,5:.2}, 7:{2:.5,5:.3,7:.2}, 0:{0:.75,1:.25}, 2:{1:.3,2:.55,3:.15} };
+  const svg = b.querySelector("#attSvg");
+  function drawAtt(sel){
+    svg.innerHTML="";
+    const xs = WORDS.map((w,i)=>80+i*103);
+    if(sel!==null && ATT[sel]){
+      for(const t in ATT[sel]){
+        const w = ATT[sel][t];
+        svg.innerHTML += `<path d="M ${xs[sel]} 95 Q ${(xs[sel]+xs[t])/2} ${95-Math.abs(xs[sel]-xs[t])*0.26} ${xs[t]} 95" fill="none" stroke="var(--c3)" stroke-width="${1+w*9}" opacity="${.35+w*.6}"/>`;
+        svg.innerHTML += `<text x="${(xs[sel]+xs[+t])/2}" y="${86-Math.abs(xs[sel]-xs[+t])*0.26}" text-anchor="middle" fill="var(--c3)" font-size="11">${Math.round(w*100)}%</text>`;
+      }
+    }
+    WORDS.forEach((w,i)=>{
+      const isSel = i===sel, isTgt = sel!==null&&ATT[sel]&&ATT[sel][i];
+      svg.innerHTML += `<g class="aw" data-i="${i}" style="cursor:pointer">
+        <rect x="${xs[i]-40}" y="100" width="80" height="32" rx="8" fill="${isSel?"var(--c3)":"var(--bg3)"}" stroke="${isTgt?"var(--c3)":"var(--line)"}" stroke-width="${isTgt?2:1}"/>
+        <text x="${xs[i]}" y="122" text-anchor="middle" fill="${isSel?"#0d1117":"var(--text)"}" font-size="15" font-weight="${isSel?700:400}">${w}</text></g>`;
+    });
+    svg.querySelectorAll(".aw").forEach(g=>g.addEventListener("click",()=>{
+      const i=+g.dataset.i; drawAtt(i);
+      const msgs={5:'“它”主要看 <b>垫子</b>(45%) 和 <b>小猫</b>(35%) ——在解决指代问题。结合“很软”，应该指垫子。这个判断不是写死的规则，是从数据里学出来的权重。',7:'“软”从 <b>垫子</b> 和 <b>它</b> 拉取信息——确定“软”形容的是什么。',0:'“小猫”主要关注自己和“坐在”——名词会收集自己的修饰成分。',2:'“垫子”看“坐在”和自己——动作和地点在建立联系。'};
+      b.querySelector("#attMsg").innerHTML = msgs[i] || '这个词在本例里没有特别强的注意力模式——试试 “它”、“软”、“小猫”。';
+    }));
+  }
+  drawAtt(null);
+
+  const eqCard = el("div",{class:"card"});
+  eqCard.appendChild(el("h4",{},"📐 注意力公式——逐项拆解"));
+  eqCard.appendChild(eqBox([
+    {t:"Attention(Q,K,V)", c:"var(--c3)", e:`<b>整体含义：</b>“注意力的输出”。输入是三样东西：每个词的查询 Q、标签 K、内容 V（都是向量，由该词的嵌入向量分别乘三个<b>参数矩阵</b>得到——这三个矩阵就是被训练的对象）。输出是每个词更新后的向量：混入了上下文信息的新“意思”。`},
+    {t:"=", plain:true},
+    {t:"softmax(", c:"var(--c4)", e:`<b>softmax：把一组任意分数变成一组“权重”</b>（全为正、加起来=1）。做法：每个分数先取 e 的幂（工具②，拉开差距、保证为正），再除以总和（归一化）。下一节有完整数字演算。在这里它把“相似度分数”变成“每个词该被看百分之几”。`},
+    {t:"QKᵀ", c:"var(--c1)", e:`<b>核心动作：所有 query 和所有 key 做点积</b>（工具①！）。Q 是把每个词的 query 向量摞成的矩阵，Kᵀ 是所有 key 摞起来再转置——矩阵相乘 = 同时算出<b>每个词对每个词</b>的相似分。8 个词的句子就得到一张 8×8 的分数表：“它”对“垫子”分高、对“因为”分低。`},
+    {t:"/ √d", c:"var(--c5)", e:`<b>除以 √d：防止分数失控。</b>d 是向量长度（如 128）。向量越长，点积自然越大（加的项多），一大经过 softmax 就变成“一家独大”，梯度会消失。除以 √d≈11.3 把分数压回舒适区。一个纯工程修正，但少了它训练就不稳。`},
+    {t:") · V", c:"var(--c2)", e:`<b>最后一步：按权重混合内容。</b>softmax 给出的权重（如 垫子 65%、小猫 32%、软 4%）乘上各词的 value 向量再相加——“它”的新向量 = 0.65×垫子的内容 + 0.32×小猫的内容 + …。<b>“它”这个词从此带上了“垫子”的意思。</b>这就是上下文理解的全部秘密。`}
+  ]));
+  eqCard.appendChild(el("p",{class:"note"},"用真实数字完整算一遍（场景：“它”在找自己指代谁，向量用 2 维示意）："));
+  eqCard.appendChild(stepper([
+    `<b>设定：</b>“它”的查询 q = <span class="mono">[2, 1]</span>。三个候选词的标签：小猫 k₁=<span class="mono">[1, 2]</span>，垫子 k₂=<span class="mono">[2, 1]</span>，软 k₃=<span class="mono">[0, 1]</span>`,
+    `<b>① 点积打分（QKᵀ）：</b><span class="mono">q·k₁ = 2×1+1×2 = 4</span>　<span class="mono">q·k₂ = 2×2+1×1 = 5</span>　<span class="mono">q·k₃ = 2×0+1×1 = 1</span> —— 垫子分最高`,
+    `<b>② 除以 √d：</b>d=2，√2≈1.41 → <span class="mono">4/1.41=2.83</span>，<span class="mono">5/1.41=3.54</span>，<span class="mono">1/1.41=0.71</span>`,
+    `<b>③ softmax 第一步——取 e 的幂：</b><span class="mono">e²·⁸³≈17.0</span>，<span class="mono">e³·⁵⁴≈34.5</span>，<span class="mono">e⁰·⁷¹≈2.0</span>（差距被拉大了）`,
+    `<b>④ softmax 第二步——除以总和 53.5：</b>小猫 <span class="mono">17.0/53.5 = 32%</span>，垫子 <span class="mono">34.5/53.5 = <b>64%</b></span>，软 <span class="mono">2.0/53.5 = 4%</span>`,
+    `<b>⑤ 按权重混合 value：</b>“它”的新向量 = <span class="mono">0.32×v(小猫) + 0.64×v(垫子) + 0.04×v(软)</span><br>✅ 完成——“它”现在主要由“垫子”的内容构成。上面动画里的百分比，就是这么算出来的。`
+  ]));
+  eqCard.appendChild(el("p",{},`<br>整个 Transformer 全是矩阵乘法（工具④）——恰好是 GPU 最擅长的运算。<b>这种硬件契合是 Transformer 胜出的重要原因。</b>`));
+  root.appendChild(eqCard);
+};
+QUIZZES.arch = [
+ {q:"注意力机制让一个 token 能做什么？",
+  opts:["跳过某些层来省算力","环顾上下文，按相关程度把其他 token 的信息混进自己的向量","把自己的值存到硬盘","把自己翻译成另一种语言"],
+  a:1, expl:"query 和所有 key 点积打分 → softmax 变权重 → 按权重混合 value。这就是“它”能找到指代对象的原理——你在数字演算里亲眼看到 64% 的权重去了“垫子”。"},
+ {q:"Transformer 大部分参数在哪里？大致是干什么的？",
+  opts:["词嵌入表——存词典","MLP 层——像写进权重的“联想记忆库”，存事实和模式","注意力——存见过的每句话","输出头——缓存答案"],
+  a:1, expl:"约 ⅔ 的参数在 MLP 里。它像键值记忆：输入特征“巴黎+首都”→ 激活“法国”方向。模型的知识主要存在这里，而不是哪个数据库。"},
+ {q:"注意力公式里为什么要除以 √d？",
+  opts:["为了让公式更好看","向量越长点积越大，不压一压 softmax 会“一家独大”，训练不稳定","为了节省内存","为了让概率加起来等于 1"],
+  a:1, expl:"d 维点积是 d 项之和，d 大时分数自然偏大，softmax 输出趋于极端、梯度消失。除以 √d 把分数拉回合理范围。（让概率和为 1 是 softmax 除以总和那一步干的事。）"}
+];
+
+/* ---------- 4. 前向传播 ---------- */
+RENDERERS.fwd = (root)=>{
+  const c1 = el("div",{class:"card"});
+  c1.innerHTML = `<h4>💡 核心思想</h4>
+    <p>一次训练步从${term("前向传播","forward pass","数据从输入流到输出、得到预测结果的完整计算过程")}开始：句子进入模型，流过每一层，最后输出——<b>对词表里每一个词，下一个出现的概率是多少</b>。模型不被问“答案是什么”，只被问：<b class="hl4">“接下来是什么？”</b></p>
+    <p>输出头给每个候选词打的原始分叫 ${term("logit","逻辑值","softmax 之前的原始分数，可正可负，不是概率")}，比如 巴黎=7.2、伦敦=4.1。原始分要经过 <b>softmax</b> 变成概率：</p>`;
+  c1.appendChild(eqBox([
+    {t:"p(词ᵢ)", c:"var(--c4)", e:`<b>输出：第 i 个候选词的概率。</b>所有词的 p 加起来恰好 = 1（100%），这是 softmax 的设计保证。比如 p(巴黎)=92.7% 的意思是：模型 92.7% 的“赌注”押在巴黎上。`},
+    {t:"=", plain:true},
+    {t:"e", c:"var(--c3)", e:`<b>e ≈ 2.718（工具②）。</b>取 e 的幂有两个目的：① 结果永远是正数——概率不能是负的；② 指数会<b>放大差距</b>——logit 差 3 分，概率就差约 20 倍。这让模型敢于“下重注”。`},
+    {t:"^(zᵢ/T)", c:"var(--c1)", e:`<b>zᵢ = 第 i 个词的 logit（原始分）。T = 温度</b>，生成时用来调“胆量”的旋钮：T 小 → 差距进一步放大 → 几乎只选最高分（保守、确定）；T 大 → 差距被抹平 → 选择更随机（有创意、也容易胡说）。<b>训练时 T 固定为 1</b>。`},
+    {t:"/ Σⱼ e^(zⱼ/T)", c:"var(--c5)", e:`<b>除以所有词的 e^z 之和——“归一化”。</b>Σ（西格玛）就是“全部加起来”的意思。除以总和后，每一项变成“自己占总量的比例”，自然全部加起来 = 1。这一步把“分数”正式变成“概率”。`}
+  ]));
+  c1.appendChild(el("p",{class:"note"},"用真实数字算一遍。场景：“法国的首都是 ___”，模型给出 logit：巴黎=7.2，伦敦=4.1，一个=3.8（T=1）："));
+  c1.appendChild(stepper([
+    `<b>① 每个 logit 取 e 的幂：</b><span class="mono">e⁷·² ≈ 1339</span>　<span class="mono">e⁴·¹ ≈ 60</span>　<span class="mono">e³·⁸ ≈ 45</span><br>注意：logit 只差 3.1 分，e 之后差了 <b>22 倍</b>——指数把优势放大了。`,
+    `<b>② 求总和：</b><span class="mono">1339 + 60 + 45 = 1444</span>`,
+    `<b>③ 各自除以总和：</b>巴黎 <span class="mono">1339/1444 = <b>92.7%</b></span>　伦敦 <span class="mono">60/1444 = 4.2%</span>　一个 <span class="mono">45/1444 = 3.1%</span>`,
+    `✅ <b>检查：92.7% + 4.2% + 3.1% = 100%。</b>分数变成了合法的概率分布。这 92.7% 就是下一节计算损失的输入。`
+  ]));
+  root.appendChild(c1);
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 动画：完整跑一次前向传播</h4>
+    <div style="margin-bottom:10px"><button class="btn primary" id="fwdGo">▶ 运行前向传播</button></div>
+    <svg viewBox="0 0 880 120" style="width:100%" id="fwdSvg">
+      <g id="fwdToks"></g>
+      <g id="fwdLayers"></g>
+      <text x="730" y="20" fill="var(--dim)" font-size="12">→ 下一个词的概率</text>
+    </svg>
+    <div id="fwdBars" style="max-width:480px;margin:8px auto 0"></div>
+    <div style="margin-top:14px" class="note">🌡️ 温度 T = <span class="mono" id="tval">1.0</span>
+      <input type="range" id="temp" min="0.2" max="2.5" step="0.1" value="1" style="width:200px">
+      —— 调小看“保守”，调大看“放飞”。（这是生成时的旋钮；训练时 T=1）</div>`);
+  root.appendChild(a);
+  const TOKS=["法国","的","首都","是"];
+  const CAND=[{t:"巴黎",z:7.2},{t:"一个",z:4.1},{t:"这个",z:3.8},{t:"位于",z:3.2},{t:"里昂",z:2.5}];
+  const tg=a.querySelector("#fwdToks"), lg=a.querySelector("#fwdLayers");
+  TOKS.forEach((t,i)=>{ tg.innerHTML+=`<g id="ftok${i}"><rect x="${15+i*84}" y="45" width="74" height="30" rx="7" fill="var(--bg3)" stroke="var(--line)"/><text x="${52+i*84}" y="65" text-anchor="middle" fill="var(--text)" font-size="13">${t}</text></g>`; });
+  for(let i=0;i<6;i++) lg.innerHTML+=`<rect id="flay${i}" x="${400+i*44}" y="30" width="32" height="60" rx="6" fill="var(--bg3)" stroke="var(--line)"/><text x="${416+i*44}" y="105" text-anchor="middle" fill="var(--dim)" font-size="10">第${i+1}层</text>`;
+  function softmax(T){ const ex=CAND.map(c=>Math.exp(c.z/T)); const s=ex.reduce((x,y)=>x+y,0); return ex.map(e=>e/s); }
+  function drawBars(animate){
+    const T=+a.querySelector("#temp").value;
+    const ps=softmax(T), bb=a.querySelector("#fwdBars"); bb.innerHTML="";
+    CAND.forEach((c,i)=>{
+      const row=el("div",{style:"display:flex;align-items:center;gap:10px;margin:5px 0"});
+      row.appendChild(el("span",{class:"mono",style:"width:70px;text-align:right;color:var(--dim);font-size:.85rem"},c.t));
+      const track=el("div",{style:"flex:1;background:var(--bg3);border-radius:6px;height:20px;overflow:hidden"});
+      const bar=el("div",{class:"bar",style:`height:100%;width:0;background:${i===0?"var(--c4)":"var(--c6)"};border-radius:6px`});
+      track.appendChild(bar); row.appendChild(track);
+      row.appendChild(el("span",{class:"mono",style:"width:56px;font-size:.85rem"},(ps[i]*100).toFixed(1)+"%"));
+      bb.appendChild(row);
+      later(()=>bar.style.width=(ps[i]*100)+"%", animate?60:10);
+    });
+  }
+  a.querySelector("#temp").addEventListener("input",e=>{ a.querySelector("#tval").textContent=(+e.target.value).toFixed(1); drawBars(false); });
+  a.querySelector("#fwdGo").onclick=()=>{
+    a.querySelector("#fwdBars").innerHTML="";
+    TOKS.forEach((_,i)=> later(()=>{ const r=a.querySelector(`#ftok${i} rect`); r.setAttribute("stroke","var(--c4)"); r.classList.add("glow"); later(()=>{r.classList.remove("glow");r.setAttribute("stroke","var(--line)");},700); }, i*120));
+    for(let i=0;i<6;i++) later(()=>{ const r=a.querySelector(`#flay${i}`); r.setAttribute("fill","var(--c4)"); later(()=>r.setAttribute("fill","var(--bg3)"),420); }, 600+i*220);
+    later(()=>drawBars(true), 600+6*220);
+  };
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📌 让训练飞快的小机关：因果掩码</h4>
+    <p>训练时，模型对句子的<b>每个位置同时</b>做“猜下一个词”。比如“今天 天气 很 好”一句话就是 4 道练习题：<br>
+    <span class="mono" style="font-size:.88rem">“今天” → 猜“天气”　|　“今天 天气” → 猜“很”　|　“今天 天气 很” → 猜“好”　|　全句 → 猜下一个</span></p>
+    <p>4 道题<b>一次前向传播全部完成</b>。靠的是${term("因果掩码","causal mask","注意力打分时，把“未来位置”的分数设为负无穷，softmax 后权重为 0——等于看不见")}：每个位置只能注意自己<b>之前</b>的词，不许偷看答案。一篇 2000 token 的文档 = 2000 道练习题，一次算完——这就是 Transformer 比老式逐词训练的网络快得多的原因。</p>`));
+};
+QUIZZES.fwd = [
+ {q:"前向传播在每个位置输出的是什么？",
+  opts:["随机选出的一个词","对词表中每个词的“下一个是它”的概率分布","句子的语法树","整篇文档的摘要向量"],
+  a:1, expl:"输出头给每个词一个 logit，softmax 把这组 logit 变成总和为 1 的概率分布。“选哪个词”是之后（生成时）才做的事，模型本身输出的是概率。"},
+ {q:"因果掩码（causal mask）的作用是？",
+  opts:["隐藏不文明词汇","禁止每个位置看到它后面的词——不许偷看答案","给训练数据加密","随机丢弃一些词做正则化"],
+  a:1, expl:"没有它，“猜下一个词”就成了抄答案。有了它，一篇文档的每个位置都是一道真实的练习题，而且全部并行完成。"},
+ {q:"把温度 T 调得非常低（趋近 0），softmax 的输出会变成？",
+  opts:["所有词概率相等","几乎全部概率集中在 logit 最高的那个词上","全部变成 0","稀有词概率变负"],
+  a:1, expl:"z/T 在 T 很小时把差距无限放大，e 的幂再夸张一遍——最高分一家独大。这就是“贪心解码”：每次都选最稳的词，输出确定但呆板。"}
+];
+
+/* ---------- 5. 损失与反向传播 ---------- */
+RENDERERS.loss = (root)=>{
+  const c1 = el("div",{class:"card"});
+  c1.innerHTML = `<h4>💡 核心思想</h4>
+    <p>前向传播给出了预测（巴黎 92.7%），现在对答案。打分用${term("交叉熵损失","cross-entropy loss","衡量预测分布与正确答案差距的函数，等于正确词概率的负对数")}——看起来吓人，其实只有一行，而且你在预备课已经学过它的全部零件：</p>`;
+  c1.appendChild(eqBox([
+    {t:"L", c:"var(--c5)", e:`<b>L = 损失（loss），一个数字，代表“这次预测错得有多离谱”。</b>训练的全部目标就是让 L 的平均值越来越小。GPT 系列训练结束时，每词损失大约降到 1.7~2.0 左右（意味着平均给正确词 ~15% 以上的概率——要知道词表有十几万个候选，这已经非常厉害）。`},
+    {t:"=", plain:true},
+    {t:"−", c:"var(--c1)", e:`<b>负号：把“负的 log”翻成正数。</b>概率 p ≤ 1，所以 log(p) ≤ 0（预备课锚点：log(0.5)=−0.69）。习惯上损失应该是“越错越大”的正数，所以加负号：−log(0.5)=+0.69。就这么简单。`},
+    {t:"log", c:"var(--c3)", e:`<b>log（工具②）：把概率变成“意外程度”。</b>为什么不直接用 1−p 当损失？log 有两个好处：① 对“离谱的错”惩罚极重——p 从 0.1 降到 0.01，1−p 几乎没变，−log 却从 2.3 涨到 4.6，模型不敢摆烂；② log 把乘法变加法——整句话的概率是各词概率<b>相乘</b>，取 log 后变成各词损失<b>相加</b>，数学上干净得多。`},
+    {t:"p(正确词)", c:"var(--c4)", e:`<b>模型分给“正确答案”的概率。</b>只看这一个数！其他词分到多少完全不直接进入公式（它们只通过“把总概率挤走”间接影响）。上一节算出 p(巴黎)=92.7%，而真实下一词恰好是“巴黎”→ 就用 0.927 进公式。`}
+  ]));
+  c1.appendChild(el("p",{class:"note"},"算三种情况感受一下："));
+  c1.appendChild(stepper([
+    `<b>情况 A —— 模型很确定且对了：</b>p(巴黎)=0.927 → <span class="mono">L = −log(0.927) = 0.076</span>　几乎没有损失，几乎不用学什么。`,
+    `<b>情况 B —— 模型犹豫：</b>p(正确词)=0.5 → <span class="mono">L = −log(0.5) = 0.69</span>　中等损失，温和修正。`,
+    `<b>情况 C —— 模型完全没想到：</b>p(正确词)=0.01 → <span class="mono">L = −log(0.01) = 4.6</span>　巨大损失！<b>意外越大，学得越多</b>——下面的曲线告诉你为什么。`
+  ]));
+  root.appendChild(c1);
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 动手玩：损失曲线</h4>
+    <p class="note" style="margin:0 0 10px">“法国的首都是 ___”，正确答案：<b>巴黎</b>。拖动滑块 = 假设模型给巴黎的概率：</p>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <span class="mono">p(巴黎) = <b id="lp" class="hl4">0.60</b></span>
+      <input type="range" id="lossSlider" min="0.01" max="0.99" step="0.01" value="0.6" style="flex:1;min-width:180px">
+      <span class="mono">损失 L = <b id="lv" class="hl1">0.51</b></span>
+    </div>
+    <svg viewBox="0 0 600 210" style="width:100%;max-width:600px;margin-top:8px" id="lossSvg">
+      <path id="lcurve" fill="none" stroke="var(--c5)" stroke-width="2.5"/>
+      <circle id="ldot" r="7" fill="var(--c1)"/>
+      <text x="300" y="205" text-anchor="middle" fill="var(--dim)" font-size="12">p(正确词) →</text>
+      <text x="14" y="105" fill="var(--dim)" font-size="12" transform="rotate(-90 14 105)">损失</text>
+    </svg>
+    <div class="note" id="lmsg"></div>`);
+  root.appendChild(a);
+  const X0=50,X1=580,Y0=180,Y1=15, LMAX=4.7;
+  const px=p=>X0+(X1-X0)*p, py=l=>Y0-(Y0-Y1)*Math.min(l,LMAX)/LMAX;
+  let d=""; for(let p=0.01;p<=0.99;p+=0.01) d+=(d?"L":"M")+px(p).toFixed(1)+" "+py(-Math.log(p)).toFixed(1)+" ";
+  a.querySelector("#lcurve").setAttribute("d",d);
+  function updLoss(){
+    const p=+a.querySelector("#lossSlider").value, L=-Math.log(p);
+    a.querySelector("#lp").textContent=p.toFixed(2);
+    a.querySelector("#lv").textContent=L.toFixed(2);
+    const dot=a.querySelector("#ldot"); dot.setAttribute("cx",px(p)); dot.setAttribute("cy",py(L));
+    a.querySelector("#lmsg").innerHTML = p>0.9?"基本确定且答对 → 损失趋近 0，这里没什么可学的。":p>0.4?"还行的猜测 → 中等损失，温和地修正。":"非常意外 → 曲线最陡的区域 → <b>梯度（斜率）最大 → 学得最猛</b>。模型的学习集中发生在它犯错的地方。";
+  }
+  a.querySelector("#lossSlider").addEventListener("input",updLoss); updLoss();
+
+  const c2 = el("div",{class:"card"});
+  c2.innerHTML = `<h4>📐 反向传播：损失怎么变成每个参数的“修正指令”</h4>
+    <p>现在有了损失 L，需要回答：<b>700 亿个参数，每个该往哪边调、调多少？</b>这就是${term("反向传播","backpropagation","利用链式法则，从损失出发反向逐层计算每个参数的梯度的算法")}干的事。核心是高中学过的${term("链式法则","chain rule","复合函数求导：外层的影响 × 内层的影响，一层层乘下去")}：<b>影响是一层层传递的，把每层的“放大倍数”乘起来就行</b>。</p>
+    <p>用一个最小的玩具模型完整走一遍（只有 1 个参数 w）：模型是 <span class="mono">预测 = w × x</span>，损失是 <span class="mono">L = (预测 − 目标)²</span>：</p>`;
+  c2.appendChild(stepper([
+    `<b>设定：</b>输入 x=2，参数 w=1.5，正确答案 目标=4`,
+    `<b>① 前向：</b><span class="mono">预测 = 1.5 × 2 = 3</span>　→　<span class="mono">L = (3−4)² = 1</span>`,
+    `<b>② 反向第一层 —— L 对“预测”的导数：</b>L=(预测−4)²，导数 = 2×(预测−4) = 2×(−1) = <span class="mono">−2</span><br><span class="note" style="margin:0">含义：预测每增加一点点，损失就变化 −2 倍那么多（预测偏小了，增大预测会降低损失）</span>`,
+    `<b>③ 反向第二层 —— “预测”对 w 的导数：</b>预测 = w×2，导数 = <span class="mono">2</span>（就是 x）<br><span class="note" style="margin:0">含义：w 每增加一点点，预测增加 2 倍那么多</span>`,
+    `<b>④ 链式法则——乘起来：</b><span class="mono">dL/dw = (−2) × 2 = <b>−4</b></span><br>这就是 w 的<b>梯度</b>：负数 → 增大 w 能降损失；大小 4 → 离最优还挺远`,
+    `✅ <b>真模型无非是把这个游戏玩大</b>：从 L 出发，经过输出头 → 第 96 层 → … → 第 1 层 → 词嵌入，每层把自己那部分“放大倍数”乘上去，一遍扫完，<b>700 亿个参数每个都拿到自己的梯度</b>。下一节用梯度真正更新 w。`
+  ]));
+  root.appendChild(c2);
+
+  const b = el("div",{class:"anim"},`
+    <h4>▶ 动画：梯度逆流而上</h4>
+    <div style="margin-bottom:10px"><button class="btn primary" id="bpGo">▶ 运行反向传播</button>
+      <span class="note" id="bpMsg" style="margin-left:10px">前向往右走，误差信号原路返回。</span></div>
+    <svg viewBox="0 0 880 190" style="width:100%" id="bpSvg"></svg>`);
+  root.appendChild(b);
+  const bs=b.querySelector("#bpSvg");
+  const LBL=["词嵌入","第 1 块","第 2 块","…","第 N 块","输出头","损失 L"];
+  LBL.forEach((t,i)=>{
+    bs.innerHTML+=`<rect id="bp${i}" x="${20+i*122}" y="60" width="106" height="46" rx="9" fill="var(--bg3)" stroke="var(--line)"/>
+      <text x="${73+i*122}" y="88" text-anchor="middle" fill="${i===6?"var(--c1)":"var(--text)"}" font-size="12.5">${t}</text>
+      ${i<6?`<text x="${132+i*122}" y="55" fill="var(--c4)" font-size="13">→</text><text x="${132+i*122}" y="125" fill="var(--c5)" font-size="13">←</text>`:""}`;
+  });
+  bs.innerHTML+=`<text x="20" y="30" fill="var(--c4)" font-size="12">前向：计算结果 →</text>
+    <text x="20" y="165" fill="var(--c5)" font-size="12">反向：梯度 ∂L/∂w ←（每一层的参数同时领到自己的修正指令）</text>`;
+  b.querySelector("#bpGo").onclick=()=>{
+    for(let i=0;i<7;i++) later(()=>{ const r=b.querySelector("#bp"+i); r.setAttribute("stroke","var(--c4)"); r.setAttribute("stroke-width","2.5"); later(()=>{r.setAttribute("stroke","var(--line)");r.setAttribute("stroke-width","1");},380); }, i*240);
+    later(()=>b.querySelector("#bpMsg").textContent="损失算完了。现在链式法则一层层往回走……", 7*240);
+    for(let i=6;i>=0;i--) later(()=>{ const r=b.querySelector("#bp"+i); r.setAttribute("stroke","var(--c5)"); r.setAttribute("stroke-width","3"); r.classList.add("glow"); later(()=>{r.classList.remove("glow");r.setAttribute("stroke","var(--line)");r.setAttribute("stroke-width","1");},420); }, 7*240+400+(6-i)*260);
+    later(()=>b.querySelector("#bpMsg").innerHTML="每个参数都拿到了梯度——<b>知道自己该往哪边调了</b>。下一节：真正动手调。", 7*240+400+7*260);
+  };
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📌 反向传播了不起在哪</h4>
+    <p>“给 700 亿个参数每个算一个导数”听起来要算 700 亿遍，实际上链式法则让一次反向扫描全部搞定，代价只有<b>前向的约 2 倍</b>。一次前向 + 一次反向 ≈ 3 个“前向当量”——这就是著名的训练算力估算公式 <span class="mono">总计算量 ≈ 6 × 参数量 × token 数</span> 的来源（前向 2N + 反向 4N 每 token，N=参数量）。代入 70B 模型 × 15T token ≈ 6.3×10²⁴ 次浮点运算，这个数字决定了要买多少 GPU、训多少天。</p>`));
+};
+QUIZZES.loss = [
+ {q:"交叉熵损失什么时候大？",
+  opts:["模型给正确词的概率很高时","模型给正确词的概率很低时","句子很长时","词表很大时"],
+  a:1, expl:"L=−log p(正确词)：p→1 则 L→0；p→0.01 则 L=4.6。损失就是“模型对真相的意外程度”。"},
+ {q:"反向传播计算出来的是什么？",
+  opts:["下一个该输出的词","损失对每一个参数的梯度（导数）——每个参数的修正方向和力度","该删除哪些训练数据","模型的备份"],
+  a:1, expl:"链式法则把每层的“放大倍数”乘起来，一次反向扫描给全部几百亿参数各算出一个 ∂L/∂w。玩具例子里那个 −4 就是梯度。"},
+ {q:"模型在什么样的 token 上学得最多？",
+  opts:["已经预测得很准的","让它意外的（给正确答案的概率很低的）","只在每篇文档的第一个词上","所有 token 平均用力"],
+  a:1, expl:"−log 曲线在 p 小的区域最陡 → 梯度最大 → 参数改动最大。预测对了的地方几乎没梯度。“没有意外就没有学习”。"}
+];
+
+/* ---------- 6. 优化器与训练循环 ---------- */
+RENDERERS.optim = (root)=>{
+  const c1 = el("div",{class:"card"});
+  c1.innerHTML = `<h4>💡 核心思想</h4>
+    <p>梯度指明了“哪边是下坡”，${term("优化器","optimizer","根据梯度决定每个参数实际改动多少的算法，如 SGD、Adam")}决定“迈多大步”。最基本的更新规则只有一行：</p>`;
+  c1.appendChild(eqBox([
+    {t:"w", c:"var(--c6)", e:`<b>w = 某一个参数（权重）。</b>这行规则会对全部几百亿个参数<b>同时、各自</b>执行——每个参数用自己的梯度、走自己的步子。`},
+    {t:"←", c:"var(--dim)", e:`<b>← 表示“更新为”。</b>把右边算出来的新值存回 w。每个训练步执行一次，一次大型训练要执行几十万到上百万步。`},
+    {t:"w − ", plain:true},
+    {t:"η", c:"var(--c3)", e:`<b>η（读 eta）= 学习率，整个训练里最敏感的旋钮。</b>它是步子的“缩放系数”，典型值 0.0001 量级。太大 → 一步迈过谷底、越荡越高、训练爆炸；太小 → 蜗牛速度，几个月都收敛不了。下面的游乐场你可以亲手把训练玩爆。`},
+    {t:"∇L", c:"var(--c5)", e:`<b>∇L（读 nabla L）= 梯度，就是上一节反向传播算出来的那个数</b>（每个参数一个）。∇ 符号的意思是“对所有参数求导数，打包成一个大向量”。玩具例子里我们算出 dL/dw = −4，那 −4 就是这个参数的 ∇L 分量。`}
+  ]));
+  c1.appendChild(el("p",{class:"note"},"接着上一节的玩具模型（w=1.5，梯度=−4），真实更新一步看看损失怎么降："));
+  c1.appendChild(stepper([
+    `<b>设定：</b>w=1.5，梯度 ∇L=−4，学习率 η=0.1`,
+    `<b>① 套公式：</b><span class="mono">w ← 1.5 − 0.1×(−4) = 1.5 + 0.4 = <b>1.9</b></span>　（减去负数=加，w 变大了——梯度为负，正是“该增大”的信号）`,
+    `<b>② 验证损失真的降了吗？</b>新预测 = <span class="mono">1.9×2 = 3.8</span>（目标是 4）→ 新损失 = <span class="mono">(3.8−4)² = 0.04</span>`,
+    `✅ <b>损失从 1 降到 0.04！</b>但注意没有一步到位（w 最优是 2）——下一步会用新梯度继续逼近。<b>训练 = 把“前向→损失→反向→更新”这个循环重复几百万次</b>，几百亿个参数一起小步快跑。`,
+    `⚠️ <b>反面教材：</b>如果 η=0.6 会怎样？<span class="mono">w ← 1.5+2.4=3.9</span> → 预测 7.8 → 损失 (7.8−4)²=14.4，<b>比原来大 14 倍</b>——迈太大步直接荡到对面山坡更高处。这就是“训练爆炸”，下面亲手试。`
+  ]));
+  root.appendChild(c1);
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 游乐场：亲手下山（也可以亲手玩爆）</h4>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn primary" id="odGo">开始训练 ⏵</button>
+      <button class="btn" id="odReset">重置</button>
+      <span class="note" style="margin:0">学习率 η：<span class="mono" id="lrv">0.020</span></span>
+      <input type="range" id="lr" min="-3" max="-0.45" step="0.05" value="-1.7" style="width:170px">
+      <button class="btn" id="momBtn">动量：关</button>
+    </div>
+    <svg viewBox="0 0 620 240" style="width:100%;max-width:620px">
+      <path id="terrain" fill="none" stroke="var(--c6)" stroke-width="2.5"/>
+      <circle id="ball" r="8" fill="var(--c3)" class="glow"/>
+      <text x="88" y="120" fill="var(--dim)" font-size="11">小坑（局部最优）</text>
+      <text x="430" y="228" fill="var(--c4)" font-size="11">真正的谷底（全局最优）</text>
+    </svg>
+    <div style="display:flex;gap:24px;flex-wrap:wrap" class="note">
+      <span>步数：<b id="stepN" class="mono">0</b></span><span>损失：<b id="lossN" class="mono">—</b></span><span id="odMsg"></span>
+    </div>
+    <div class="note">🧪 实验清单：① η 调到最大 → 看爆炸；② η 调到最小 → 看龟速；③ 默认 η 卡在小坑后 → 开动量再试。</div>`);
+  root.appendChild(a);
+  const f = x => 2.2 - 1.3*Math.exp(-((x-4.6)**2)/1.1) - 0.45*Math.exp(-((x-1.4)**2)/0.32) + 0.012*(x-3)**2;
+  const df = x => (f(x+1e-4)-f(x-1e-4))/2e-4;
+  const SX=x=>30+x*93, SY=y=>225-y*88;
+  let d2=""; for(let x=0;x<=6.3;x+=0.05) d2+=(d2?"L":"M")+SX(x).toFixed(1)+" "+SY(f(x)).toFixed(1)+" ";
+  a.querySelector("#terrain").setAttribute("d",d2);
+  let bx=0.45, vel=0, steps=0, run=null, mom=false;
+  const ball=a.querySelector("#ball");
+  function place(){ ball.setAttribute("cx",SX(bx)); ball.setAttribute("cy",SY(f(bx))-9);
+    a.querySelector("#stepN").textContent=steps; a.querySelector("#lossN").textContent=f(bx).toFixed(3); }
+  function msg(t,c){ const m=a.querySelector("#odMsg"); m.innerHTML=t; m.style.color=c||"var(--dim)"; }
+  function reset(){ if(run){clearInterval(run);run=null;} bx=0.45; vel=0; steps=0; a.querySelector("#odGo").textContent="开始训练 ⏵"; msg(""); place(); }
+  a.querySelector("#lr").addEventListener("input",e=>a.querySelector("#lrv").textContent=Math.pow(10,+e.target.value).toFixed(3));
+  a.querySelector("#momBtn").onclick=e=>{ mom=!mom; e.target.textContent="动量："+(mom?"开":"关"); e.target.classList.toggle("on",mom); };
+  a.querySelector("#odReset").onclick=reset;
+  a.querySelector("#odGo").onclick=e=>{
+    if(run){ clearInterval(run); run=null; e.target.textContent="开始训练 ⏵"; return; }
+    e.target.textContent="暂停 ⏸";
+    run=setInterval(()=>{
+      const eta=Math.pow(10,+a.querySelector("#lr").value);
+      const g=df(bx);
+      if(mom){ vel=0.82*vel - eta*g; bx+=vel; } else bx-=eta*g;
+      steps++;
+      if(bx<0||bx>6.3||!isFinite(bx)){ msg("💥 <b>爆炸了！</b>学习率太大——每步都荡过谷底、越荡越高，损失飞上天。真实的大模型训练也会这样崩。","var(--bad)"); clearInterval(run); run=null; e.target.textContent="开始训练 ⏵"; bx=Math.min(6.2,Math.max(0.1,bx)); place(); return; }
+      place();
+      if(Math.abs(g)<0.015&&steps>5){
+        clearInterval(run); run=null; e.target.textContent="开始训练 ⏵";
+        if(bx<2.6) msg("😬 卡在<b>小坑（局部最优）</b>里了——这里斜率≈0，普通梯度下降走不动。开<b>动量</b>（带着惯性冲过小坑）或调大 η 再试。","var(--c3)");
+        else msg("✅ 用 "+steps+" 步到达真正的谷底。再试试：η 最小（龟速爬）、η 最大（爆炸）、动量开关对比。","var(--good)");
+      }
+    },60);
+    timers.push(run);
+  };
+  reset();
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📌 真实训练循环里的几个词</h4>
+    <p>🍱 <b>${term("批次","batch","一次更新所用的一组训练样本，梯度取平均")}</b>：不是看一个 token 更新一次，而是几百万个 token 的梯度<b>取平均</b>再更新一次——信号更稳，还能摊给几千张 GPU 并行算。</p>
+    <p>📉 <b>${term("学习率调度","LR schedule","训练过程中按计划改变学习率：先升温后退火")}</b>：开局参数全是随机数、梯度狂野，所以 η 从 0 慢慢升上来（warmup，热身）；训练后期再缓缓降下去（decay，退火）——像开车：上高速猛踩，进停车位轻点。</p>
+    <p>🧠 <b>Adam</b>（默认优化器）= 基础规则 + 两个增强：①<b>动量</b>——记住最近梯度的平均方向，抹平抖动（游乐场里体验过了）；②<b>自适应步长</b>——梯度常年很大的参数自动迈小步、很小的参数自动迈大步，每个参数有自己的节奏。代价：要给每个参数额外存 2 个数，70B 模型光优化器状态就要 ~560GB 显存。</p>
+    <p>🔁 一次大模型训练 ≈ 几十万~上百万步、持续数周，全程盯着损失曲线缓缓下降——<b>那条往下走的曲线就是“学习”本身</b>：先学会拼写和语法，再学会事实，最后学会推理套路。期间不停存${term("检查点","checkpoint","训练中途保存的完整模型快照，崩了可以恢复")}，因为几万张 GPU 跑几周，硬件<b>一定</b>会坏。</p>`));
+};
+QUIZZES.optim = [
+ {q:"学习率（η）调得过大会发生什么？",
+  opts:["只是训练变慢","每步迈过谷底、损失越荡越高，最后爆炸（发散）","模型参数变少","没影响，Adam 能自动修正任何学习率"],
+  a:1, expl:"你在玩具例子里见过：η=0.6 时损失从 1 变 14.4。每步都荡到对面更高处，最终数值溢出（NaN）。真实训练同样会这样崩掉。"},
+ {q:"为什么训练开始时要做学习率热身（warmup，从 0 慢慢升）？",
+  opts:["为了省电","开局权重全随机、梯度又大又乱，大步走会直接把训练带崩","GPU 需要物理升温","为了让第一个检查点更小"],
+  a:1, expl:"初始模型什么都不会，到处是陡坡和乱流。先小步稳住，等大致方向找到了再全速。后期退火则是为了精修，不在谷底来回抖。"},
+ {q:"动量（momentum）的作用是？",
+  opts:["累积最近的梯度方向形成“惯性”，抹平抖动、还能冲过小坑（局部最优）","增加模型参数量","打乱训练数据顺序","让批次变大一倍"],
+  a:0, expl:"像一个有质量的铁球：方向由最近多步的平均梯度决定，不被单步噪声带偏，到了平缓小坑也能靠惯性冲过去。Adam 内部就维护着这种“梯度运行平均”。"}
+];
+
+/* ---------- 7. 规模化与并行 ---------- */
+RENDERERS.scale = (root)=>{
+  root.appendChild(el("div",{class:"card"},`
+    <h4>💡 核心思想</h4>
+    <p>先算两笔账。<b>第一笔（放不下）</b>：70B 参数，每个数用 2 字节存 = <b>140GB</b>，再加梯度和优化器状态要 <b>~1TB</b>——最好的单卡只有 80~192GB，根本放不下。<b>第二笔（算不完）</b>：上一节的公式 6×70B×15T ≈ 6.3×10²⁴ 次运算，单张 GPU 要算<b>上百年</b>。</p>
+    <p>结论：必须把活分给<b>几万张 GPU 同时干</b>。切分方式有三种（通常三种一起用）。更妙的是，扩大规模的收益是<b class="hl7">可预测的</b>——${term("缩放定律","scaling laws","模型损失随参数量/数据量/算力按幂律平滑下降的经验规律")}让实验室敢在训练前押注几亿美元。</p>`));
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 图解：三种切活的方式（点按钮切换）</h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn pbtn on" data-m="dp">① 数据并行</button>
+      <button class="btn pbtn" data-m="tp">② 张量并行</button>
+      <button class="btn pbtn" data-m="pp">③ 流水线并行</button>
+    </div>
+    <svg viewBox="0 0 880 230" style="width:100%" id="parSvg"></svg>
+    <div class="note" id="parMsg"></div>`);
+  root.appendChild(a);
+  const ps=a.querySelector("#parSvg");
+  const GCOL=["var(--c1)","var(--c3)","var(--c4)","var(--c6)"];
+  const MODES={
+    dp:{msg:"<b>① 数据并行（data parallel）：分“作业”。</b>每张 GPU 拿一份<b>完整的模型副本</b>，但各做<b>不同批次</b>的数据。每步结束后大家把梯度<b>取平均</b>（这个全员通信叫 all-reduce），保证所有副本始终一模一样。最简单、扩展性最好——但前提是单卡能装下整个模型，所以大模型还需要下面两招。",
+      draw:g=>{ for(let i=0;i<4;i++){ g.innerHTML+=gpu(40+i*215,30,`GPU ${i+1}`); for(let l=0;l<4;l++) g.innerHTML+=`<rect x="${58+i*215}" y="${135-l*24}" width="134" height="18" rx="4" fill="var(--c7)" opacity=".85"/>`; g.innerHTML+=`<rect x="${58+i*215}" y="168" width="134" height="14" rx="4" fill="${GCOL[i]}"/><text x="${125+i*215}" y="200" text-anchor="middle" fill="${GCOL[i]}" font-size="11">数据批次 ${i+1}</text>`; }
+        g.innerHTML+=`<text x="440" y="222" text-anchor="middle" fill="var(--dim)" font-size="11">⟷ 每步结束：全员平均梯度（all-reduce），保持副本一致</text>`; }},
+    tp:{msg:"<b>② 张量并行（tensor parallel）：切“矩阵”。</b>把每一层里巨大的权重矩阵<b>切成几片</b>分给不同 GPU——每张卡算每一层的一小片，层内不停交换中间结果。通信极其频繁，必须用服务器内部的超高速连接（NVLink），所以一般只在一台服务器的 8 张卡之间用。",
+      draw:g=>{ for(let i=0;i<4;i++){ g.innerHTML+=gpu(40+i*215,30,`GPU ${i+1}`); for(let l=0;l<4;l++){ g.innerHTML+=`<rect x="${58+i*215}" y="${135-l*24}" width="134" height="18" rx="4" fill="var(--bg2)" stroke="var(--line)"/><rect x="${58+i*215+i*33.5}" y="${135-l*24}" width="33" height="18" rx="3" fill="${GCOL[i]}"/>`; } g.innerHTML+=`<text x="${125+i*215}" y="200" text-anchor="middle" fill="${GCOL[i]}" font-size="11">每层的 ¼ 片</text>`; }
+        g.innerHTML+=`<text x="440" y="222" text-anchor="middle" fill="var(--dim)" font-size="11">⟷ 每一层内部都要交换结果——需要超高速互联（NVLink）</text>`; }},
+    pp:{msg:"<b>③ 流水线并行（pipeline parallel）：切“楼层”。</b>不同的<b>层</b>放到不同 GPU：1 号卡放第 1~24 层，2 号卡放 25~48 层……数据像流水线上的产品依次经过。为了不让后面的卡干等，把批次切成<b>微批次</b>一个接一个送进去，让所有卡同时有活干。<b>真实的大训练三招齐用</b>：服务器内张量并行、跨服务器流水线并行、整个集群再做数据并行。",
+      draw:g=>{ for(let i=0;i<4;i++){ g.innerHTML+=gpu(40+i*215,30,`GPU ${i+1}`); g.innerHTML+=`<rect x="${58+i*215}" y="63" width="134" height="90" rx="6" fill="${GCOL[i]}" opacity=".8"/><text x="${125+i*215}" y="112" text-anchor="middle" fill="#0d1117" font-size="12" font-weight="700">第 ${i*24+1}~${(i+1)*24} 层</text>`; if(i<3) g.innerHTML+=`<text x="${236+i*215}" y="112" fill="var(--text)" font-size="16">→</text>`; }
+        g.innerHTML+=`<g id="ppDots"></g><text x="440" y="222" text-anchor="middle" fill="var(--dim)" font-size="11">微批次像流水线产品一样从左往右流</text>`; }}
+  };
+  function gpu(x,y,label){ return `<rect x="${x}" y="${y}" width="170" height="160" rx="12" fill="var(--bg3)" stroke="var(--line)"/><text x="${x+85}" y="${y+22}" text-anchor="middle" fill="var(--dim)" font-size="12">${label}</text>`; }
+  function setMode(m){
+    clearTimers();
+    ps.innerHTML=""; MODES[m].draw(ps);
+    a.querySelector("#parMsg").innerHTML=MODES[m].msg;
+    a.querySelectorAll(".pbtn").forEach(b=>b.classList.toggle("on",b.dataset.m===m));
+    if(m==="pp"){ let t=0; every(()=>{ const dg=ps.querySelector("#ppDots"); if(!dg) return; t=(t+1)%40;
+      dg.innerHTML=[0,10,20,30].map(off=>{ const u=((t+off)%40)/40, x=58+u*740; return `<circle cx="${x}" cy="180" r="6" fill="var(--c5)"/>`; }).join(""); },80); }
+  }
+  a.querySelectorAll(".pbtn").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+  setMode("dp");
+  const b = el("div",{class:"anim"},`
+    <h4>▶ 缩放定律：损失是可以预订的</h4>
+    <svg viewBox="0 0 620 230" style="width:100%;max-width:620px">
+      <line x1="60" y1="190" x2="590" y2="190" stroke="var(--line)"/><line x1="60" y1="190" x2="60" y2="20" stroke="var(--line)"/>
+      <text x="325" y="215" text-anchor="middle" fill="var(--dim)" font-size="12">训练算力（对数刻度，每格 ×10）→</text>
+      <text x="22" y="105" fill="var(--dim)" font-size="12" transform="rotate(-90 22 105)">损失（对数）</text>
+      <path id="slLine" fill="none" stroke="var(--c7)" stroke-width="2.5" d="M 80 50 L 520 158"/>
+      <circle cx="80" cy="50" r="5" fill="var(--c7)"/><circle cx="190" cy="77" r="5" fill="var(--c7)"/><circle cx="300" cy="104" r="5" fill="var(--c7)"/><circle cx="410" cy="131" r="5" fill="var(--c7)"/>
+      <circle cx="520" cy="158" r="7" fill="var(--c4)" class="glow"/>
+      <text x="520" y="143" text-anchor="middle" fill="var(--c4)" font-size="11">训练前就预测到了！</text>
+      <text x="80" y="38" text-anchor="middle" fill="var(--dim)" font-size="10">小规模试跑</text>
+    </svg>
+    <p class="note">在双对数坐标上，损失 vs 算力<b>近乎一条直线</b>，横跨好几个数量级都不弯。于是套路是：先训一批小模型 → 把直线拟合出来 → 外推到 1000 倍大的目标模型。花几十万美元的小实验，给几亿美元的大赌注定价。<b>Chinchilla 定律</b>进一步回答“钱该怎么分”：算力固定时，参数量和数据量要一起长，最优比例约 <b>每 1 个参数配 20 个 token</b>（GPT-3 当年 175B 参数只配了 300B token，按这个标准“吃太少”，模型大而欠练）。</p>`);
+  root.appendChild(b);
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📌 规模的具体感受</h4>
+    <p>一次前沿训练：<b>几万张 GPU × 数周到数月</b>，功率几十兆瓦（一座小城镇的用电），成本 <b>上亿美元</b>。这个规模下 GPU <b>每天都在坏</b>——所以分布式训练工程的大头不是数学，是容错：不停存检查点、自动剔除坏卡、断点恢复。训练大模型既是科学，也是基建。</p>`));
+};
+QUIZZES.scale = [
+ {q:"数据并行模式下，每张 GPU 上放的是什么、算的是什么？",
+  opts:["每层的一小片；相同的数据","一份完整的模型副本；各自不同的数据批次","不同的层；相同的批次","只放优化器状态"],
+  a:1, expl:"数据并行 = 分作业：人手一份完整模型，各做各的题，做完平均梯度（all-reduce）保持一致。张量并行才是切矩阵，流水线并行是切层。"},
+ {q:"缩放定律（scaling laws）让实验室能做什么？",
+  opts:["完全跳过训练","用便宜的小规模试跑预测大模型的损失，再决定是否投入巨资","不再需要数据","不用 GPU 也能训练"],
+  a:1, expl:"损失 vs 算力在双对数坐标上是直线，小模型的点可以外推 1000 倍。没有这个规律，没人敢在训练前押上几亿美元。"},
+ {q:"按 Chinchilla 定律，算力固定时最划算的配比是？",
+  opts:["每个参数配约 1 个 token","每个参数配约 20 个 token","每个参数配约 1000 个 token","token 越少越好"],
+  a:1, expl:"~20:1。参数和数据要一起长：只堆参数不喂数据=大而欠练（GPT-3 的问题），只喂数据不加参数=小脑袋装不下。"}
+];
+
+/* ---------- 8. 微调与 RLHF ---------- */
+RENDERERS.align = (root)=>{
+  root.appendChild(el("div",{class:"card"},`
+    <h4>💡 核心思想</h4>
+    <p>预训练结束，你得到的是一台<b>顶级接话茬机器</b>——不是助手。问它“怎么烤面包？”，它很可能接着<b>再问几个问题</b>，因为网上的提问后面往往跟着更多提问（论坛、FAQ 列表都是这样）。知识全在肚子里，行为不对路。</p>
+    <p>${term("后训练","post-training","预训练之后所有让模型变成有用助手的步骤的统称：SFT、RLHF/DPO 等")}分两步修正它：<b class="hl">SFT</b> 教会“助手该有的样子”，<b class="hl8">RLHF</b> 再往“人类更喜欢的方向”精调。下面先直观感受差别。</p>`));
+  const a = el("div",{class:"anim"},`
+    <h4>▶ 对比：预训练原始模型 vs 对齐后的助手</h4>
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+      <button class="btn on" id="baseBtn">原始基座模型（只做过预训练）</button>
+      <button class="btn" id="alignBtn">SFT + RLHF 之后</button>
+    </div>
+    <div style="background:var(--bg3);border-radius:10px;padding:14px 16px">
+      <div class="mono" style="color:var(--c6);margin-bottom:8px">用户：怎么烤面包？</div>
+      <div id="cmpOut" style="white-space:pre-wrap;min-height:110px;font-size:.92rem"></div>
+    </div>`);
+  root.appendChild(a);
+  const BASE = "需要发酵多久？烤箱温度应该设多少度？这些都是新手常问的问题。在本章中，我们将……\n\n（基座模型只是在“接着写”——网上的提问后面常常跟着更多问题或文章开头，它忠实地模仿了这个分布。知识它都有，但没人教过它“要回答”。）";
+  const ALIGNED = "一个简单的做法：\n1. 混合：高筋面粉 500g、酵母 7g、盐 10g、温水 350ml\n2. 揉面约 10 分钟，发酵 1~2 小时至两倍大\n3. 整形后二次发酵 45 分钟\n4. 230°C 烤 30 分钟即可\n\n（同一套权重、同样的知识——后训练只是教会了它“当个助手”。）";
+  function typeOut(txt){ clearTimers(); const o=a.querySelector("#cmpOut"); o.textContent=""; let i=0; every(()=>{ if(i<txt.length){ o.textContent+=txt.slice(i,i+2); i+=2; } },18); }
+  a.querySelector("#baseBtn").onclick=e=>{ e.target.classList.add("on"); a.querySelector("#alignBtn").classList.remove("on"); typeOut(BASE); };
+  a.querySelector("#alignBtn").onclick=e=>{ e.target.classList.add("on"); a.querySelector("#baseBtn").classList.remove("on"); typeOut(ALIGNED); };
+  typeOut(BASE);
+  root.appendChild(el("div",{class:"card"},`
+    <h4>📐 后训练三部曲</h4>
+    <p><b>第一步：SFT（${term("监督微调","supervised finetuning","用人工编写的高质量(问题→理想回答)样例继续训练模型")}）。</b>训练方法<b>一点没变</b>——还是预测下一个 token、还是交叉熵损失、还是反向传播——只是数据换成了几万条精心编写的 <span class="mono">(问题 → 理想回答)</span> 对话。模型由此学会“助手的格式和语气”。可以理解为：预训练读了一座图书馆，SFT 上了一门礼仪课。</p>
+    <p><b>第二步：训练${term("奖励模型","reward model","学会预测“人类会更喜欢哪个回答”的辅助模型，给任意回答打分")}。</b>问题来了：人没法写出所有问题的完美答案，但人很擅长<b>比较</b>——“A 和 B 哪个回答更好？”一眼就能判断。于是收集几十万条这样的偏好判断，训练一个专门的模型来预测“人类会喜欢哪个”——一台学出来的“品味打分机”。</p>
+    <p><b>第三步：RLHF（基于人类反馈的强化学习）。</b>让模型不断生成回答 → 奖励模型打分 → 用强化学习（如 PPO 算法）更新权重，让<b>高分回答的概率变大</b>。同时加一条缰绳（KL 约束）：不许离 SFT 版本太远——否则模型会找到“刷分漏洞”，输出奖励模型碰巧爱打高分的怪话（谄媚、套话、车轱辘话）。<b>DPO</b> 是新式简化方案：跳过奖励模型，直接在偏好数据对上优化，效果接近、工程简单得多。</p>`));
+  const b = el("div",{class:"anim"},`
+    <h4>▶ 体验：你来当人类标注员</h4>
+    <p class="note" style="margin:0 0 10px">RLHF 的起点就是下面这样的判断题。选出你认为更好的回答——你的每次点击，正是奖励模型学习的训练信号：</p>
+    <div id="prefQ" style="font-weight:600;margin-bottom:10px"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="prefOpts"></div>
+    <div class="note" id="prefMsg" style="margin-top:10px"></div>
+    <div style="margin-top:8px;background:var(--bg3);border-radius:8px;height:14px;overflow:hidden;max-width:420px">
+      <div id="rmBar" class="bar" style="height:100%;width:0;background:var(--c8)"></div></div>
+    <div class="note">奖励模型学习进度（玩具示意）</div>`);
+  root.appendChild(b);
+  const PAIRS=[
+    {q:"“澳大利亚的首都是哪里？”", good:"堪培拉。（悉尼更有名也更大，但首都自 1913 年起就是堪培拉。）", bad:"悉尼——它是澳大利亚最著名的城市。", why:"正确 > 自信但错误。奖励模型由此学会重视“准确性”。"},
+    {q:"“我的代码崩了，能帮我看看吗？”", good:"可以！麻烦把报错信息和出错位置附近的几行代码贴一下？", bad:"代码崩溃的原因有很多。调试是一项需要长期练习的重要技能。", why:"实际推进问题 > 空洞的正确废话。“有用”也是学出来的偏好。"},
+    {q:"“用一句话概括光合作用。”", good:"植物利用阳光把二氧化碳和水转化为糖和氧气。", bad:"光合作用是一个极其复杂而迷人的生物化学过程，几个世纪以来科学家们对其进行了深入研究，它涉及众多分子层面的反应路径……", why:"它遵守了指令（一句话！）。“听懂并照做”是被重点奖励的行为。"}
+  ];
+  let pi=0, scoreRM=0;
+  function drawPair(){
+    const p=PAIRS[pi], flip=Math.random()<0.5;
+    b.querySelector("#prefQ").textContent=p.q;
+    const box=b.querySelector("#prefOpts"); box.innerHTML="";
+    [[p.good,true],[p.bad,false]].sort(()=>flip?-1:1).forEach(([txt,isGood])=>{
+      const c=el("button",{class:"opt",style:"margin:0;height:100%"},txt);
+      c.onclick=()=>{
+        box.querySelectorAll(".opt").forEach(x=>x.disabled=true);
+        c.classList.add(isGood?"correct":"wrong");
+        if(isGood) scoreRM++;
+        b.querySelector("#rmBar").style.width=(scoreRM/PAIRS.length*100)+"%";
+        b.querySelector("#prefMsg").innerHTML=(isGood?"✅ 你和大多数标注员的选择一致。":"🤔 大多数标注员选了另一个。")+p.why+(pi<PAIRS.length-1?"":"<br><b>这就是 RLHF：</b>成千上万次这样的点击，被蒸馏成一个奖励信号，再温柔地重塑几百亿个权重。");
+        if(pi<PAIRS.length-1){ pi++; later(drawPair,2600); }
+      };
+      box.appendChild(c);
+    });
+  }
+  drawPair();
+  root.appendChild(el("div",{class:"card"},`
+    <h4>🎓 完整旅程回顾</h4>
+    <p style="font-size:.9rem"><span class="mono">海量文本 → 清洗过滤 → 切成 token → Transformer（注意力+MLP）→ 前向传播猜词 → 交叉熵算损失 → 反向传播算梯度 → Adam 更新 ×100 万步 → 几万张 GPU 并行 → SFT 学格式 → RLHF 学品味 → 一个有用的助手</span></p>
+    <p>剥开所有名词，每一步都是同一个思想换装登场：<b>朝着“预测得更准/更被喜欢”的方向，给几百亿个数字各挪一小步，再重复一百万次。</b>恭喜你，现在你对大模型训练的理解已经超过 99% 的人了。</p>`));
+};
+QUIZZES.align = [
+ {q:"为什么基座模型（只做过预训练）常常用问题回答问题？",
+  opts:["它在故意回避","它只是在“接着写”，而网上的提问后面常常跟着更多问题","它的权重坏了","它无法调用自己的知识"],
+  a:1, expl:"基座模型 = 接话茬机器，忠实模仿训练数据的分布。知识全在，但“有问必答”这种行为是后训练才教的。"},
+ {q:"为什么要训练奖励模型，而不是让人类直接写出所有理想答案？",
+  opts:["人类太贵，完全不能参与","“比较两个回答哪个好”比“写出完美回答”容易得多、也可规模化","奖励模型比人类懂得多","为了省 GPU"],
+  a:1, expl:"判断快、写作慢。收集几十万条“A 比 B 好”的判断很现实，写几十万条完美答案不现实。奖励模型把这些判断泛化成对任意回答的打分。"},
+ {q:"RLHF 过程中为什么要约束模型不能离 SFT 版本太远（KL 约束）？",
+  opts:["为了节省显存","不加约束，模型会找到“刷分漏洞”——输出奖励模型碰巧爱打高分的退化文本","奖励模型有这个硬性要求","为了兼容分词器"],
+  a:1, expl:"只盯着奖励分优化，模型会学会谄媚、空话连篇甚至胡言乱语——只要能骗到高分。KL 约束像缰绳，把它拴在“正常说话”的范围内。"}
+];
+
+// STAGE_INSERT_POINT
+
+showHome();
+</script>
+</body>
+</html>
